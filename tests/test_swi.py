@@ -211,5 +211,61 @@ class TestPlantilla(unittest.TestCase):
         self.assertEqual(res.registros[0]["ORI_TERRITORY_CODE"], "2WL")
 
 
+class TestFormulario(unittest.TestCase):
+    """Las obras escritas en el formulario pasan por el mismo proceso que el Excel."""
+
+    def setUp(self):
+        import tempfile, app
+        self.app = app
+        self.tmp = tempfile.mkdtemp(prefix="swi_test_")
+        self._salida, app.SALIDA = app.SALIDA, self.tmp      # no tocar la carpeta real del usuario
+
+    def tearDown(self):
+        import shutil
+        self.app.SALIDA = self._salida
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fila_form(self, code, **kw):
+        base = {"SONG_CODE": code, "SONG_TITLE": "Obra " + code, "WRITER_LAST_NAME": "Perez", "WRITER_FIRST_NAME": "Juan",
+                "WRITER_PR_SOC_CODE": "84", "ROLE": "CA", "COPYRIGHT_SHARE": "50", "ORI_PUBLISHER_NAME": "MI EDITORIAL",
+                "ORI_TERRITORY_CODE": "2WL", "ADM_PUBLISHER_NAME": "MI EDITORIAL", "ADM_PR_COLLECT": "25",
+                "ADM_MR_COLLECT": "50", "ADM_TERRITORY_CODE": "CO"}
+        base.update(kw)
+        return base
+
+    @unittest.skipUnless(os.name == "nt", "MDB solo en Windows")
+    def test_lote_genera_access_primero(self):
+        d = self.app.procesar_formulario({"nombre": "Contrato Perez",
+                                          "filas": [self.fila_form("A1"), self.fila_form("A2")]})
+        self.assertTrue(d["ok"], d["errores"])
+        self.assertEqual(len(d["obras"]), 2)
+        self.assertEqual(d["filas"], 4)                                   # 2 obras + su WRITER UNKNOWN
+        self.assertEqual(d["descargas"][0]["nombre"], "Contrato Perez.mdb")
+        self.assertTrue(os.path.exists(os.path.join(d["carpeta"], "Contrato Perez.mdb")))
+        self.assertTrue(d["carpeta"].startswith(self.tmp))
+
+    def test_errores_dicen_la_obra(self):
+        d = self.app.procesar_formulario({"filas": [self.fila_form("B1", COPYRIGHT_SHARE="100"),
+                                                    self.fila_form("B2", WRITER_PR_SOC_CODE="9999")]})
+        self.assertFalse(d["ok"])
+        self.assertEqual({e["obra"] for e in d["errores"]}, {"B2"})
+
+    def test_lote_vacio(self):
+        with self.assertRaises(ValueError):
+            self.app.procesar_formulario({"filas": []})
+
+    def test_datos_guardados_ida_y_vuelta(self):
+        ruta, self.app.DATOS = self.app.DATOS, os.path.join(self.tmp, "datos.json")
+        try:
+            self.assertEqual(self.app.leer_datos()["autores"], [])
+            self.app.guardar_datos({"autores": [{"id": "x", "apellido": "Ñáñez"}], "lote": "malo", "otro": 1})
+            d = self.app.leer_datos()
+            self.assertEqual(d["autores"][0]["apellido"], "Ñáñez")
+            self.assertEqual(d["lote"], [])           # tipo incorrecto: se descarta
+            self.assertNotIn("otro", d)
+        finally:
+            self.app.DATOS = ruta
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,15 +21,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote
 
 from swi import __version__
-from swi.procesador import procesar, fmt_pct, suma_share
+from swi.procesador import procesar, procesar_filas, fmt_pct, suma_share
 from swi.escritores import generar_csv, generar_txt, generar_mdb
 from swi.plantilla import generar_plantilla
-from swi.tablas import SOCIEDADES, PAISES, GRUPOS, ROLES, WRI_UNK
+from swi.tablas import SOCIEDADES, PAISES, GRUPOS, ROLES, WRI_UNK, FIELDS
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, "web")
 SALIDA = os.path.join(BASE, "salida")
 CONFIG = os.path.join(BASE, "config.json")
+DATOS = os.path.join(BASE, "datos.json")   # autores, editoriales y lote del formulario
 PLANTILLA_OFICIAL = os.path.join(BASE, "plantillas", "SWI_oficial.mdb")
 PUERTO = 8765
 MAX_SUBIDA = 30 * 1024 * 1024
@@ -51,6 +52,32 @@ def guardar_config(cfg):
     limpio["completar_100"] = bool(cfg.get("completar_100", True))
     with open(CONFIG, "w", encoding="utf-8") as fh:
         json.dump(limpio, fh, ensure_ascii=False, indent=2)
+    return limpio
+
+
+DATOS_VACIOS = {"autores": [], "editoriales": [], "reparto": [], "lote": [], "interprete": ""}
+
+
+def leer_datos():
+    try:
+        with open(DATOS, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return {k: d.get(k, v) for k, v in DATOS_VACIOS.items()}
+    except Exception:
+        return dict(DATOS_VACIOS)
+
+
+def guardar_datos(d):
+    if not isinstance(d, dict):
+        raise ValueError("Datos no válidos")
+    limpio = {}
+    for k, v in DATOS_VACIOS.items():
+        x = d.get(k, v)
+        limpio[k] = x if isinstance(x, type(v)) else v
+    tmp = DATOS + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(limpio, fh, ensure_ascii=False, indent=1)
+    os.replace(tmp, DATOS)      # nunca deja el archivo a medias
     return limpio
 
 
@@ -84,7 +111,26 @@ def resumen_obras(registros, errores):
 def procesar_subida(nombre, contenido, opciones):
     cfg = leer_config()
     completar = opciones.get("completar_100", cfg.get("completar_100", True))
-    res = procesar(nombre, contenido, cfg=cfg, completar_100=completar)
+    return entregar(nombre, procesar(nombre, contenido, cfg=cfg, completar_100=completar))
+
+
+def procesar_formulario(pedido):
+    """Obras escritas en el formulario: llegan como lista de {CAMPO: valor} y siguen el mismo proceso."""
+    cfg = leer_config()
+    filas = pedido.get("filas")
+    if not isinstance(filas, list) or not filas:
+        raise ValueError("No hay obras en el lote")
+    tabla = [list(FIELDS)] + [[str((f or {}).get(c, "") or "") for c in FIELDS] for f in filas]
+    completar = bool(pedido.get("completar_100", cfg.get("completar_100", True)))
+    nombre = str(pedido.get("nombre") or "").strip() or "SWI"
+    return entregar(nombre, procesar_filas(tabla, cfg=cfg, completar_100=completar))
+
+
+def entregar(nombre, res):
+    obra_de = {r["_fila"]: r["SONG_CODE"] for r in res.registros}
+    for lista in (res.errores, res.avisos, res.correcciones):
+        for x in lista:
+            x["obra"] = obra_de.get(x["fila"], "")
     obras = resumen_obras(res.registros, res.errores)
     salida = {
         "ok": not res.errores,
@@ -100,14 +146,14 @@ def procesar_subida(nombre, contenido, opciones):
 
     base = nombre_base(nombre)
     archivos = OrderedDict()
-    archivos[base + ".csv"] = generar_csv(res.registros)
-    archivos[base + ".txt"] = generar_txt(res.registros)
     mdb_error = None
-    try:
+    try:        # el Access va primero: es el unico formato que BO esta recibiendo
         plantilla = PLANTILLA_OFICIAL if os.path.exists(PLANTILLA_OFICIAL) else None
         archivos[base + ".mdb"] = generar_mdb(res.registros, plantilla)
     except Exception as e:
         mdb_error = str(e)
+    archivos[base + ".csv"] = generar_csv(res.registros)
+    archivos[base + ".txt"] = generar_txt(res.registros)
     reporte = ["BO SWI Generador " + __version__, f"Archivo: {nombre}", f"Fecha: {datetime.now():%Y-%m-%d %H:%M}",
                f"Obras: {len(obras)}  Filas: {len(res.registros)}", "", "CORRECCIONES AUTOMÁTICAS:"]
     reporte += [f"  Fila {c['fila']} {c['campo'] or ''}: {c['msg']}" for c in res.correcciones] or ["  (ninguna)"]
@@ -184,6 +230,8 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["version"] = __version__
                 cfg["plantilla_oficial"] = os.path.exists(PLANTILLA_OFICIAL)
                 self._json(cfg)
+            elif ruta == "/api/datos":
+                self._json(leer_datos())
             elif ruta == "/api/tablas":
                 self._json({
                     "sociedades": [{"codigo": c, "nombre": n, "pais": p} for c, (n, p) in SOCIEDADES.items()],
@@ -225,6 +273,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(procesar_subida(nombre, self._leer_cuerpo(), opciones))
             elif ruta == "/api/config":
                 self._json(guardar_config(json.loads(self._leer_cuerpo() or b"{}")))
+            elif ruta == "/api/datos":
+                self._json(guardar_datos(json.loads(self._leer_cuerpo() or b"{}")))
+            elif ruta == "/api/generar":
+                self._json(procesar_formulario(json.loads(self._leer_cuerpo() or b"{}")))
             elif ruta.startswith("/api/abrir/"):
                 t = TRABAJOS.get(ruta.rsplit("/", 1)[-1])
                 if t:

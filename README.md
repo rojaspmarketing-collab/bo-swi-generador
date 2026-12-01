@@ -62,3 +62,15 @@ swi/procesador.py   lectura, normalización, correcciones y validación
 swi/escritores.py   CSV, TXT y MDB
 swi/plantilla.py    plantilla Excel con listas desplegables
 ```
+
+## Dos formas de trabajar
+
+**Documentar obras (formulario).** Para el día a día. Eliges los autores y la editorial una sola vez
+(quedan guardados en `datos.json`, en este computador) y por cada obra solo escribes el código interno
+y el título. Enter agrega la obra al lote y deja el formulario listo para la siguiente. Al final,
+"Generar Access" crea el `.mdb`.
+
+**Carga masiva.** Para muchas obras que ya están en un Excel o CSV: se arrastra el archivo.
+
+Las dos pasan por las mismas correcciones y validaciones de la guía SWI. BO está recibiendo solo el
+archivo de Access, así que el `.mdb` es la descarga principal; el TXT y el CSV quedan en "Otros formatos".

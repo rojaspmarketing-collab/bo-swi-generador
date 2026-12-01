@@ -370,6 +370,12 @@ def procesar(nombre, contenido, cfg=None, completar_100=True):
     except Exception as e:  # archivo ilegible
         res.err(None, None, f"No pude leer el archivo: {e}")
         return res
+    return procesar_filas(filas, cfg, completar_100, res)
+
+
+def procesar_filas(filas, cfg=None, completar_100=True, res=None):
+    """Mismo proceso que procesar(), pero partiendo de filas ya leidas (encabezado + datos)."""
+    res = res or Resultado()
     construir(filas, res)
     if res.errores:
         return res

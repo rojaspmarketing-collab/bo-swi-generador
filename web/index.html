@@ -121,7 +121,46 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;font-size:14px}
 .toast.on{opacity:1;transform:translateX(-50%)}
 footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
+.modos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.modo{text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;font-weight:600;font-size:15.5px}
+.modo small{display:block;font-weight:400;color:var(--ink-2);font-size:13px;margin-top:2px}
+.modo.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+.sec{padding:18px 20px;margin-bottom:14px}
+.sh{display:flex;gap:12px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.sh>b{display:grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-size:13.5px}
+.sh h3{margin:0;font-size:16.5px}
+.sh p{margin:0;color:var(--ink-2);font-size:13px}
+.sp{flex:1}
+.scroll{overflow-x:auto}
+.ln{display:grid;grid-template-columns:minmax(160px,2fr) 32px 150px 72px minmax(160px,2fr) 32px 78px 78px 28px;gap:6px;align-items:center;margin-bottom:6px;min-width:820px}
+.ln.cab{font-size:12px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.03em;margin-bottom:4px}
+.in,.ln select,.ln input,.gobra input,.fld select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel-2);min-width:0}
+.in:focus,.ln select:focus,.ln input:focus,.gobra input:focus,.fld select:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
+.ln input:disabled{opacity:.45}
+.ln input.pct{text-align:right;font-variant-numeric:tabular-nums}
+.mini{border:1px solid var(--line);background:var(--panel);border-radius:8px;height:34px;cursor:pointer;color:var(--ink-2)}
+.mini:disabled{opacity:.35;cursor:default}
+.sf{display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.suma{font-size:13.5px;padding:5px 12px;border-radius:20px;font-weight:600}
+.suma.ok{background:var(--ok-soft);color:var(--ok)} .suma.falta{background:var(--info-soft);color:var(--info)} .suma.mal{background:var(--err-soft);color:var(--err)}
+.gobra{display:grid;grid-template-columns:1fr 2fr 1.4fr;gap:12px}
+.gobra label span{display:block;font-size:12.5px;color:var(--ink-2);margin-bottom:4px}
+.gobra .fin{grid-column:1/-1;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.acc{white-space:nowrap;text-align:right}
+.acc button{border:0;background:none;cursor:pointer;color:var(--ink-2);padding:4px 6px;border-radius:6px}
+.acc button:hover{background:var(--panel-2);color:var(--ink)}
+.mdb{display:flex;gap:14px;align-items:center;padding:16px 18px;margin-bottom:12px;flex-wrap:wrap}
+.mdb .ext{font-weight:800;font-size:13px;width:48px;height:48px;border-radius:10px;display:grid;place-items:center;color:#fff;background:#a4373a;flex:none}
+.mdb h4{margin:0;font-size:16px} .mdb p{margin:0;color:var(--ink-2);font-size:13px}
+.otros{margin-bottom:18px;color:var(--ink-2);font-size:13.5px}
+.otros summary{cursor:pointer;padding:4px 2px}
+.otros .row-actions{margin:10px 0 0}
+.chk{display:flex;gap:8px;align-items:center;margin:4px 0 12px;font-size:14px;cursor:pointer}
+.sub{border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.del{color:var(--err)!important;margin-right:auto}
+#dEd{width:min(640px,94vw)}
 @media (max-width:760px){
+  .gobra{grid-template-columns:1fr}
   .steps,.dl{grid-template-columns:1fr}
   .stats{grid-template-columns:repeat(3,1fr)}
   .grid2{grid-template-columns:1fr}
@@ -133,7 +172,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
 <div class="wrap">
   <header>
     <div class="logo">SWI</div>
-    <div><h1>BO SWI Generador</h1><small id="ver">Excel → Access · TXT · CSV para BackOffice</small></div>
+    <div><h1>BO SWI Generador</h1><small id="ver">Obras → Access (.mdb) para BackOffice</small></div>
     <div class="sp"></div>
     <button class="btn ghost" onclick="abrirBuscar()" title="Buscar códigos de sociedades y territorios">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="lbl">Códigos</span></button>
@@ -141,10 +180,42 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg><span class="lbl" id="miEd">Mi editorial</span></button>
   </header>
 
+  <div class="modos">
+    <button class="modo on" data-m="form">Documentar obras<small>Formulario: llenas autores y editorial una vez y solo cambias la obra</small></button>
+    <button class="modo" data-m="masivo">Carga masiva<small>Subir un Excel con muchas obras ya listas</small></button>
+  </div>
+
+  <div id="mForm">
+    <div class="card sec">
+      <div class="sh"><b>1</b><div><h3>Autores y editorial</h3><p>Se llena una vez y se queda fijo para todas las obras que agregues.</p></div></div>
+      <div class="scroll"><div id="lineas"></div></div>
+      <div class="sf"><button class="btn" onclick="masLinea()">+ Otro autor</button><span class="sp"></span><span id="suma" class="suma"></span></div>
+    </div>
+    <div class="card sec">
+      <div class="sh"><b>2</b><div><h3>Obra</h3><p>Lo único que cambia de una obra a otra. Presiona Enter para agregarla y seguir con la siguiente.</p></div></div>
+      <form id="fObra" class="gobra" autocomplete="off">
+        <label><span>Código interno *</span><input id="oCode" maxlength="50"></label>
+        <label><span>Título *</span><input id="oTitle" maxlength="100"></label>
+        <label><span>Intérprete</span><input id="oPerf" maxlength="100"></label>
+        <label><span>ISWC (opcional)</span><input id="oIswc" maxlength="20" placeholder="T-000.000.000-0"></label>
+        <label style="grid-column:span 2"><span>Subtítulo (opcional)</span><input id="oSub" maxlength="100"></label>
+        <div class="fin"><button class="btn primary" type="submit">Agregar al lote</button><span id="edAviso" style="color:var(--info);font-size:13.5px"></span></div>
+      </form>
+    </div>
+    <div class="card sec">
+      <div class="sh"><b>3</b><div><h3>Lote <span id="nLote" style="color:var(--ink-3);font-weight:400"></span></h3><p>Las obras que irán en el archivo de Access.</p></div><span class="sp"></span>
+        <input id="loteNombre" class="in" style="width:220px" placeholder="Nombre del archivo (ej. Contrato Pérez)" maxlength="60">
+        <button class="btn" onclick="vaciarLote()">Vaciar</button>
+        <button class="btn primary" onclick="generarLote()">Generar Access</button></div>
+      <div id="lote"></div>
+    </div>
+  </div>
+
+  <div id="mMasivo" style="display:none">
   <div class="steps">
     <div class="card step"><b>1</b><p><strong>Llena la plantilla</strong><a onclick="bajarPlantilla()">Descargar plantilla Excel</a> con listas desplegables y ayudas.</p></div>
     <div class="card step"><b>2</b><p><strong>Arrástrala aquí</strong>Reviso todas las reglas de la guía BO y corrijo lo que se puede corregir.</p></div>
-    <div class="card step"><b>3</b><p><strong>Descarga y sube a BO</strong>Recibes el archivo en Access (.mdb), TXT y CSV.</p></div>
+    <div class="card step"><b>3</b><p><strong>Descarga y sube a BO</strong>Recibes el archivo de Access (.mdb) listo.</p></div>
   </div>
 
   <div id="drop" tabindex="0">
@@ -153,6 +224,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
     <p>o haz clic para elegirlo</p>
     <div class="fmt">.xlsx · .xls · .csv (con comas o punto y coma, con o sin %)</div>
     <input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden>
+  </div>
   </div>
   <div class="opts">
     <label class="switch"><input type="checkbox" id="c100" checked><i></i>Completar con WRITER UNKNOWN cuando los autores no sumen 100%</label>
@@ -203,6 +275,57 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
   <div class="df"></div>
 </dialog>
 
+<dialog id="dAutor">
+  <div class="dh"><h3 id="dAutorT">Autor</h3><button class="x" onclick="dAutor.close()">×</button></div>
+  <div class="db">
+    <p class="hint">Se guarda en este computador para que no tengas que volver a escribirlo.</p>
+    <div class="grid2">
+      <label class="fld"><span>Apellidos *</span><input id="aApe" maxlength="100"></label>
+      <label class="fld"><span>Nombres</span><input id="aNom" maxlength="100"></label>
+      <label class="fld"><span>Seudónimo</span><input id="aSeu" maxlength="100"></label>
+      <label class="fld"><span>CAE / IPI</span><input id="aCae" maxlength="20"></label>
+      <label class="fld"><span>Sociedad PR (ejecución)</span><input id="aPr" list="dlSoc" placeholder="84 - SAYCO"></label>
+      <label class="fld"><span>Sociedad MR (mecánicos)</span><input id="aMr" list="dlSoc" placeholder="opcional"></label>
+      <label class="fld"><span>Rol habitual</span><select id="aRol"></select></label>
+      <label class="fld"><span>Código interno del autor</span><input id="aCod" maxlength="14" placeholder="opcional"></label>
+    </div>
+  </div>
+  <div class="df"><button class="btn del" id="aDel" onclick="borrarPerfil('autores')">Eliminar</button><button class="btn" onclick="dAutor.close()">Cancelar</button><button class="btn primary" onclick="guardarAutor()">Guardar</button></div>
+</dialog>
+
+<dialog id="dEd">
+  <div class="dh"><h3 id="dEdT">Editorial</h3><button class="x" onclick="dEd.close()">×</button></div>
+  <div class="db">
+    <p class="hint">Editorial original de la obra. Se guarda en este computador.</p>
+    <div class="grid2">
+      <label class="fld"><span>Nombre de la editorial *</span><input id="eNom" maxlength="100"></label>
+      <label class="fld"><span>Territorio del contrato *</span><input id="eTerr" list="dlTerr" placeholder="2WL = mundo"></label>
+      <label class="fld"><span>CAE / IPI</span><input id="eCae" maxlength="20"></label>
+      <label class="fld"><span>Código interno</span><input id="eCod" maxlength="14" placeholder="opcional"></label>
+      <label class="fld"><span>Sociedad PR</span><input id="ePr" list="dlSoc" placeholder="84 - SAYCO"></label>
+      <label class="fld"><span>Sociedad MR</span><input id="eMr" list="dlSoc" placeholder="opcional"></label>
+    </div>
+    <div class="sub">
+      <label class="chk"><input type="checkbox" id="eAdm" onchange="verAdm()">Yo controlo esta editorial en mi país (lleva editor local)</label>
+      <div id="eAdmBox">
+        <div class="grid2">
+          <label class="fld"><span>Nombre del editor local *</span><input id="eANom" maxlength="100" placeholder="igual a la editorial si es la misma"></label>
+          <label class="fld"><span>País donde cobra *</span><input id="eATerr" list="dlPaises" placeholder="CO"></label>
+          <label class="fld"><span>CAE / IPI del editor local</span><input id="eACae" maxlength="20"></label>
+          <label class="fld"><span>Código interno</span><input id="eACod" maxlength="14" placeholder="opcional"></label>
+          <label class="fld"><span>Sociedad PR</span><input id="eAPr" list="dlSoc" placeholder="84 - SAYCO"></label>
+          <label class="fld"><span>Sociedad MR</span><input id="eAMr" list="dlSoc" placeholder="opcional"></label>
+          <label class="fld"><span>Cobra de ejecución (PR): % de la parte del autor</span><input id="ePpr" inputmode="decimal" placeholder="50"></label>
+          <label class="fld"><span>Cobra de mecánicos (MR): % de la parte del autor</span><input id="ePmr" inputmode="decimal" placeholder="100"></label>
+        </div>
+        <p class="hint">Ejemplo: autor con 50% de la obra, PR 50 y MR 100 → el editor local cobra 25 de ejecución y 50 de mecánicos. En cada obra puedes ajustar esos dos números.</p>
+      </div>
+    </div>
+  </div>
+  <div class="df"><button class="btn del" id="eDel" onclick="borrarPerfil('editoriales')">Eliminar</button><button class="btn" onclick="dEd.close()">Cancelar</button><button class="btn primary" onclick="guardarEd()">Guardar</button></div>
+</dialog>
+
+<datalist id="dlTerr"></datalist>
 <datalist id="dlSoc"></datalist>
 <datalist id="dlPaises"></datalist>
 <div class="toast" id="toast"></div>
@@ -216,13 +339,232 @@ function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on
 
 async function init(){
   CFG = await (await fetch("/api/config")).json();
-  $("#ver").textContent = "v" + CFG.version + " · Excel → Access · TXT · CSV para BackOffice";
+  $("#ver").textContent = "v" + CFG.version + " · Obras → Access (.mdb) para BackOffice";
   $("#c100").checked = CFG.completar_100 !== false;
   if (CFG.nombre) $("#miEd").textContent = CFG.nombre;
   TABLAS = await (await fetch("/api/tablas")).json();
   $("#dlSoc").innerHTML = TABLAS.sociedades.map(s=>`<option value="${s.codigo} - ${esc(s.nombre)}">${esc(s.pais)}</option>`).join("");
   $("#dlPaises").innerHTML = TABLAS.territorios.filter(t=>t.tipo==="País").map(t=>`<option value="${t.codigo}">${esc(t.nombre)}</option>`).join("");
-  if (!CFG.nombre) setTimeout(()=>{ toast("Primero configura tu editorial (arriba a la derecha)"); }, 600);
+  $("#dlTerr").innerHTML = TABLAS.territorios.map(t=>`<option value="${t.codigo}">${esc(t.nombre)}</option>`).join("");
+  $("#aRol").innerHTML = TABLAS.roles.map(r=>`<option value="${r.codigo}">${r.codigo} - ${esc(r.nombre)}</option>`).join("");
+  D = await (await fetch("/api/datos")).json();
+  if (!D.reparto.length) D.reparto = [lineaVacia()];
+  $("#oPerf").value = D.interprete || "";
+  pintarLineas(); pintarLote();
+  let m = "form"; try{ m = localStorage.getItem("modo") || "form"; }catch(e){}
+  ponerModo(m);
+}
+
+// ---------- modos
+let MODO = "form";
+function ponerModo(m){
+  MODO = m === "masivo" ? "masivo" : "form";
+  document.querySelectorAll(".modo").forEach(b => b.classList.toggle("on", b.dataset.m === MODO));
+  $("#mForm").style.display = MODO === "form" ? "" : "none";
+  $("#mMasivo").style.display = MODO === "masivo" ? "" : "none";
+  $("#res").style.display = "none";
+  try{ localStorage.setItem("modo", MODO); }catch(e){}
+}
+document.querySelectorAll(".modo").forEach(b => b.onclick = () => ponerModo(b.dataset.m));
+
+// ---------- formulario: datos guardados
+let D = {autores:[], editoriales:[], reparto:[], lote:[], interprete:""};
+let EDIT = {tipo:null, id:null, linea:null};
+const dAutor = $("#dAutor"), dEd = $("#dEd");
+const nuevoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const lineaVacia = () => ({a:"", rol:"CA", pct: D.reparto.length ? "" : "100", e:"", pr:"", mr:""});
+const autor = id => D.autores.find(x => x.id === id);
+const edit = id => D.editoriales.find(x => x.id === id);
+const num = v => parseFloat(String(v ?? "").replace("%","").replace(",",".")) || 0;
+const fmt = n => String(Math.round(n*100)/100);
+const nomAutor = a => a ? a.apellido + (a.nombre ? ", " + a.nombre : "") : "";
+function guardar(){ clearTimeout(guardar._h); guardar._h = setTimeout(() => fetch("/api/datos",{method:"POST", body:JSON.stringify(D)}).catch(()=>toast("No se pudo guardar")), 250); }
+
+function codSoc(v){   // "84 - SAYCO", "84" o "SAYCO" -> "84"; null si no existe
+  v = String(v||"").trim(); if (!v) return "";
+  const m = v.match(/^(\d+)/); const c = m ? String(parseInt(m[1])) : null;
+  const s = TABLAS.sociedades.find(x => c ? x.codigo === c : x.nombre.toUpperCase() === v.toUpperCase());
+  return s ? s.codigo : null;
+}
+function codTerr(v, soloPais){
+  v = String(v||"").trim().toUpperCase(); if (!v) return "";
+  const p = v.split(/[\s-]/)[0];
+  const t = TABLAS.territorios.find(x => x.codigo === p) || TABLAS.territorios.find(x => x.nombre.toUpperCase() === v);
+  return t && (!soloPais || t.tipo === "País") ? t.codigo : null;
+}
+
+// ---------- formulario: reparto (autores + editorial)
+function sumaReparto(ls){
+  const vistos = new Set(); let t = 0;
+  ls.forEach(l => { const k = l.a+"|"+l.rol+"|"+num(l.pct); if (!l.a || vistos.has(k)) return; vistos.add(k); t += num(l.pct); });
+  return Math.round(t*100)/100;
+}
+function pintarLineas(){
+  const cab = `<div class="ln cab"><span>Autor</span><span></span><span>Rol</span><span style="text-align:right">% obra</span><span>Editorial</span><span></span><span style="text-align:right" title="Lo que cobra el editor local por ejecución pública">Cobro PR</span><span style="text-align:right" title="Lo que cobra el editor local por mecánicos">Cobro MR</span><span></span></div>`;
+  $("#lineas").innerHTML = cab + D.reparto.map((l,i) => {
+    const e = edit(l.e), adm = !!(e && e.adm);
+    return `<div class="ln" data-i="${i}">
+      <select onchange="selAutor(${i},this.value)"><option value="">Elegir autor…</option>${D.autores.map(a=>`<option value="${a.id}"${a.id===l.a?" selected":""}>${esc(nomAutor(a))}</option>`).join("")}<option value="__nuevo">＋ Nuevo autor…</option></select>
+      <button type="button" class="mini" title="Editar este autor" ${l.a?"":"disabled"} onclick="abrirAutor('${l.a}')">✎</button>
+      <select onchange="setL(${i},'rol',this.value)">${TABLAS.roles.map(r=>`<option value="${r.codigo}"${r.codigo===l.rol?" selected":""}>${r.codigo} - ${esc(r.nombre)}</option>`).join("")}</select>
+      <input class="pct" inputmode="decimal" value="${esc(l.pct)}" oninput="setPct(${i},this.value)" placeholder="%">
+      <select onchange="selEd(${i},this.value)"><option value="">Sin editorial (PUBLISHER UNKNOWN)</option>${D.editoriales.map(x=>`<option value="${x.id}"${x.id===l.e?" selected":""}>${esc(x.nombre)}</option>`).join("")}<option value="__nuevo">＋ Nueva editorial…</option></select>
+      <button type="button" class="mini" title="Editar esta editorial" ${l.e?"":"disabled"} onclick="abrirEd('${l.e}')">✎</button>
+      <input class="pct pr" inputmode="decimal" value="${adm?esc(l.pr):""}" ${adm?"":"disabled"} oninput="setL(${i},'pr',this.value)">
+      <input class="pct mr" inputmode="decimal" value="${adm?esc(l.mr):""}" ${adm?"":"disabled"} oninput="setL(${i},'mr',this.value)">
+      <button type="button" class="x" title="Quitar" onclick="quitaLinea(${i})">×</button></div>`;
+  }).join("");
+  pintarSuma();
+}
+function pintarSuma(){
+  const t = sumaReparto(D.reparto), s = $("#suma");
+  if (t === 100){ s.className = "suma ok"; s.textContent = "Suma 100% ✓"; }
+  else if (t > 100){ s.className = "suma mal"; s.textContent = `Suma ${fmt(t)}%: se pasa de 100`; }
+  else { s.className = "suma falta"; s.textContent = `Suma ${fmt(t)}% · el ${fmt(100-t)}% restante irá como WRITER UNKNOWN`; }
+}
+function cobros(l){ const e = edit(l.e); if (e && e.adm){ l.pr = fmt(num(l.pct)*num(e.ppr)/100); l.mr = fmt(num(l.pct)*num(e.pmr)/100); } else { l.pr = ""; l.mr = ""; } }
+function setL(i,k,v){ D.reparto[i][k] = v; pintarSuma(); guardar(); }
+function setPct(i,v){
+  const l = D.reparto[i]; l.pct = v; cobros(l);
+  const fila = document.querySelector(`.ln[data-i="${i}"]`); fila.querySelector(".pr").value = l.pr; fila.querySelector(".mr").value = l.mr;
+  pintarSuma(); guardar();
+}
+function selAutor(i,v){
+  if (v === "__nuevo") return abrirAutor(null, i);
+  const l = D.reparto[i]; l.a = v; const a = autor(v); if (a && a.rol) l.rol = a.rol;
+  pintarLineas(); guardar();
+}
+function selEd(i,v){
+  if (v === "__nuevo") return abrirEd(null, i);
+  const l = D.reparto[i]; l.e = v; cobros(l); pintarLineas(); guardar();
+}
+function masLinea(){ D.reparto.push(lineaVacia()); pintarLineas(); guardar(); }
+function quitaLinea(i){ D.reparto.splice(i,1); if (!D.reparto.length) D.reparto.push(lineaVacia()); pintarLineas(); guardar(); }
+
+// ---------- formulario: perfiles de autor y editorial
+function abrirAutor(id, linea){
+  const a = autor(id) || {};
+  EDIT = {tipo:"autores", id: a.id || null, linea: linea ?? null};
+  $("#dAutorT").textContent = a.id ? "Editar autor" : "Nuevo autor";
+  $("#aApe").value = a.apellido||""; $("#aNom").value = a.nombre||""; $("#aSeu").value = a.seud||""; $("#aCae").value = a.cae||"";
+  $("#aPr").value = socTxt(a.pr); $("#aMr").value = socTxt(a.mr); $("#aRol").value = a.rol||"CA"; $("#aCod").value = a.codigo||"";
+  $("#aDel").style.display = a.id ? "" : "none";
+  pintarLineas(); dAutor.showModal(); $("#aApe").focus();
+}
+function guardarAutor(){
+  const pr = codSoc($("#aPr").value), mr = codSoc($("#aMr").value);
+  if (!$("#aApe").value.trim()) return toast("Escribe los apellidos del autor");
+  if (pr === null || mr === null) return toast("Sociedad no válida: elígela de la lista");
+  const a = {id: EDIT.id || nuevoId(), apellido: $("#aApe").value.trim(), nombre: $("#aNom").value.trim(), seud: $("#aSeu").value.trim(),
+             cae: $("#aCae").value.trim(), pr, mr, rol: $("#aRol").value, codigo: $("#aCod").value.trim()};
+  const i = D.autores.findIndex(x => x.id === a.id); if (i >= 0) D.autores[i] = a; else D.autores.push(a);
+  if (EDIT.linea !== null){ const l = D.reparto[EDIT.linea]; l.a = a.id; l.rol = a.rol; }
+  dAutor.close(); pintarLineas(); pintarLote(); guardar(); toast("Autor guardado");
+}
+function verAdm(){ $("#eAdmBox").style.display = $("#eAdm").checked ? "" : "none"; if ($("#eAdm").checked && !$("#eANom").value) $("#eANom").value = $("#eNom").value; }
+function abrirEd(id, linea){
+  const e = edit(id) || {};
+  EDIT = {tipo:"editoriales", id: e.id || null, linea: linea ?? null};
+  $("#dEdT").textContent = e.id ? "Editar editorial" : "Nueva editorial";
+  $("#eNom").value = e.nombre||""; $("#eTerr").value = e.territorio || "2WL"; $("#eCae").value = e.cae||""; $("#eCod").value = e.codigo||"";
+  $("#ePr").value = socTxt(e.pr); $("#eMr").value = socTxt(e.mr); $("#eAdm").checked = !!e.adm;
+  $("#eANom").value = e.anombre||""; $("#eATerr").value = e.aterr || CFG.territorio || "CO"; $("#eACae").value = e.acae||""; $("#eACod").value = e.acodigo||"";
+  $("#eAPr").value = socTxt(e.apr); $("#eAMr").value = socTxt(e.amr); $("#ePpr").value = e.ppr ?? "50"; $("#ePmr").value = e.pmr ?? "100";
+  $("#eDel").style.display = e.id ? "" : "none";
+  verAdm(); pintarLineas(); dEd.showModal(); $("#eNom").focus();
+}
+function guardarEd(){
+  const adm = $("#eAdm").checked;
+  const socs = ["#ePr","#eMr","#eAPr","#eAMr"].map(s => codSoc($(s).value));
+  const terr = codTerr($("#eTerr").value), aterr = codTerr($("#eATerr").value, true);
+  if (!$("#eNom").value.trim()) return toast("Escribe el nombre de la editorial");
+  if (!terr) return toast("Territorio del contrato no válido (ej. 2WL, CO)");
+  if (socs.includes(null)) return toast("Sociedad no válida: elígela de la lista");
+  if (adm && !$("#eANom").value.trim()) return toast("Escribe el nombre del editor local");
+  if (adm && !aterr) return toast("El país del editor local debe ser un solo país (ej. CO)");
+  const p = [num($("#ePpr").value), num($("#ePmr").value)];
+  if (adm && p.some(x => x < 0 || x > 100)) return toast("Los porcentajes de cobro van de 0 a 100");
+  const e = {id: EDIT.id || nuevoId(), nombre: $("#eNom").value.trim().toUpperCase(), territorio: terr, cae: $("#eCae").value.trim(), codigo: $("#eCod").value.trim(),
+             pr: socs[0], mr: socs[1], adm, anombre: $("#eANom").value.trim().toUpperCase(), aterr: aterr || "", acae: $("#eACae").value.trim(),
+             acodigo: $("#eACod").value.trim(), apr: socs[2], amr: socs[3], ppr: fmt(p[0]), pmr: fmt(p[1])};
+  const i = D.editoriales.findIndex(x => x.id === e.id); if (i >= 0) D.editoriales[i] = e; else D.editoriales.push(e);
+  if (EDIT.linea !== null) D.reparto[EDIT.linea].e = e.id;
+  D.reparto.filter(l => l.e === e.id).forEach(cobros);
+  dEd.close(); pintarLineas(); pintarLote(); guardar(); toast("Editorial guardada");
+}
+function borrarPerfil(tipo){
+  const k = tipo === "autores" ? "a" : "e";
+  if (D.lote.some(o => o.lineas.some(l => l[k] === EDIT.id))) return toast("Está en uso en obras del lote: quítalas primero");
+  if (!confirm("¿Eliminar de la lista guardada?")) return;
+  D[tipo] = D[tipo].filter(x => x.id !== EDIT.id);
+  D.reparto.forEach(l => { if (l[k] === EDIT.id){ l[k] = ""; cobros(l); } });
+  (tipo === "autores" ? dAutor : dEd).close(); pintarLineas(); guardar();
+}
+
+// ---------- formulario: obra y lote
+$("#oPerf").oninput = () => { D.interprete = $("#oPerf").value; guardar(); };
+$("#fObra").onsubmit = ev => {
+  ev.preventDefault();
+  const code = $("#oCode").value.trim(), title = $("#oTitle").value.trim();
+  const ls = D.reparto.filter(l => l.a);
+  if (!ls.length) return toast("Elige al menos un autor en el paso 1");
+  if (ls.some(l => num(l.pct) <= 0)) return toast("Cada autor necesita su % de la obra");
+  if (sumaReparto(ls) > 100) return toast("Los autores suman más de 100%");
+  if (!code){ $("#oCode").focus(); return toast("Falta el código interno"); }
+  if (!title){ $("#oTitle").focus(); return toast("Falta el título"); }
+  if (D.lote.some(o => o.code.toUpperCase() === code.toUpperCase())) return toast(`El código ${code} ya está en el lote`);
+  D.lote.push({code, title, sub: $("#oSub").value.trim(), iswc: $("#oIswc").value.trim(), perf: $("#oPerf").value.trim(),
+               lineas: ls.map(l => ({...l}))});
+  ["#oCode","#oTitle","#oSub","#oIswc"].forEach(s => $(s).value = "");
+  $("#edAviso").textContent = ""; pintarLote(); guardar(); $("#oCode").focus();
+};
+function pintarLote(){
+  $("#nLote").textContent = D.lote.length ? `· ${D.lote.length} ${D.lote.length===1?"obra":"obras"}` : "";
+  if (!D.lote.length){ $("#lote").innerHTML = `<div class="empty">Todavía no hay obras. Llena los pasos 1 y 2.</div>`; return; }
+  $("#lote").innerHTML = `<div class="scroll"><table><thead><tr><th>Código</th><th>Título</th><th>Autores</th><th style="text-align:right">Total</th><th></th></tr></thead><tbody>${
+    D.lote.map((o,i) => { const t = sumaReparto(o.lineas); return `<tr><td class="campo">${esc(o.code)}</td><td>${esc(o.title)}<div class="filas">${esc(o.perf)}</div></td>
+      <td>${o.lineas.map(l => { const e = edit(l.e); return `<span class="chip" title="${esc(e?e.nombre:"PUBLISHER UNKNOWN")}">${esc(nomAutor(autor(l.a)))} · ${esc(fmt(num(l.pct)))}%</span>`; }).join("")}${t<100?`<span class="chip new">WRITER UNKNOWN · ${fmt(100-t)}%</span>`:""}</td>
+      <td class="num">${fmt(t)}%</td><td class="acc"><button title="Cambiar esta obra" onclick="editarObra(${i})">Editar</button><button title="Quitar del lote" onclick="quitarObra(${i})">×</button></td></tr>`; }).join("")}</tbody></table></div>`;
+}
+function quitarObra(i){ D.lote.splice(i,1); pintarLote(); guardar(); }
+function editarObra(i){
+  const o = D.lote.splice(i,1)[0];
+  D.reparto = o.lineas.map(l => ({...l}));
+  $("#oCode").value = o.code; $("#oTitle").value = o.title; $("#oSub").value = o.sub; $("#oIswc").value = o.iswc; $("#oPerf").value = o.perf;
+  $("#edAviso").textContent = "Editando: vuelve a agregarla al lote cuando termines.";
+  pintarLineas(); pintarLote(); guardar(); $("#oTitle").focus();
+}
+function vaciarLote(){ if (D.lote.length && confirm(`¿Quitar las ${D.lote.length} obras del lote?`)){ D.lote = []; pintarLote(); guardar(); } }
+
+function filasLote(){
+  const filas = [];
+  D.lote.forEach(o => {
+    const conocida = o.lineas.map(l => edit(l.e)).find(Boolean);
+    o.lineas.forEach(l => {
+      const a = autor(l.a) || {}, e = edit(l.e);
+      const f = {SONG_CODE:o.code, ISWC:o.iswc, SONG_TITLE:o.title, SONG_SUBTITLE:o.sub, PERFORMER_NAME:o.perf,
+        WRITER_CODE:a.codigo, WRITER_LAST_NAME:a.apellido, WRITER_FIRST_NAME:a.nombre, WRITER_PSEUDONYM:a.seud, WRITER_CAE:a.cae,
+        WRITER_PR_SOC_CODE:a.pr, WRITER_MR_SOC_CODE:a.mr, ROLE:l.rol, COPYRIGHT_SHARE:l.pct};
+      if (e){
+        Object.assign(f, {ORI_PUBLISHER_CODE:e.codigo, ORI_PUBLISHER_NAME:e.nombre, ORI_PUBLISHER_CAE:e.cae, ORI_PR_SOC_CODE:e.pr, ORI_MR_SOC_CODE:e.mr, ORI_TERRITORY_CODE:e.territorio});
+        if (e.adm) Object.assign(f, {ADM_PUBLISHER_CODE:e.acodigo, ADM_PUBLISHER_NAME:e.anombre, ADM_PUBLISHER_CAE:e.acae, ADM_PR_SOC_CODE:e.apr,
+          ADM_PR_COLLECT: l.pr === "" ? "0" : l.pr, ADM_MR_SOC_CODE:e.amr, ADM_MR_COLLECT: l.mr === "" ? "0" : l.mr, ADM_TERRITORY_CODE:e.aterr});
+      } else Object.assign(f, {ORI_PUBLISHER_NAME:"PUBLISHER UNKNOWN", ORI_TERRITORY_CODE: conocida ? conocida.territorio : "2WL"});
+      filas.push(f);
+    });
+  });
+  return filas;
+}
+async function generarLote(){
+  if (!D.lote.length) return toast("El lote está vacío: agrega al menos una obra");
+  const nombre = $("#loteNombre").value.trim() || "SWI";
+  $("#res").style.display = "none"; $("#busy").style.display = "block";
+  try{
+    const r = await fetch("/api/generar", {method:"POST", body:JSON.stringify({nombre, filas: filasLote(), completar_100: $("#c100").checked})});
+    const d = await r.json(); if (d.error) throw new Error(d.error);
+    pintar(d);
+  }catch(e){ pintar({ok:false, archivo:nombre, filas:0, obras:[], errores:[{fila:null,campo:null,msg:String(e.message||e)}], avisos:[], correcciones:[]}); }
+  finally{ $("#busy").style.display = "none"; }
 }
 
 // ---------- subida
@@ -233,7 +575,7 @@ inp.onchange = () => inp.files[0] && subir(inp.files[0]);
 ["dragenter","dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave","drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) subir(f); });
-$("#c100").onchange = () => { CFG.completar_100 = $("#c100").checked; fetch("/api/config",{method:"POST",body:JSON.stringify(CFG)}); if (ULTIMO) subir(ULTIMO); };
+$("#c100").onchange = () => { CFG.completar_100 = $("#c100").checked; fetch("/api/config",{method:"POST",body:JSON.stringify(CFG)}); if (ULTIMO && MODO==="masivo") subir(ULTIMO); };
 
 async function subir(f){
   ULTIMO = f;
@@ -268,22 +610,20 @@ function pintar(d){
     b.innerHTML = `<div class="big">${ICON_OK}</div><div><h3>Listo para subir a BO</h3><p>${esc(d.archivo)} pasó todas las reglas de la guía SWI.${d.correcciones.length?` Hice ${d.correcciones.length} correcciones automáticas (revísalas abajo).`:""}</p></div>`;
   } else {
     b.className = "banner bad";
-    b.innerHTML = `<div class="big">${ICON_BAD}</div><div><h3>${d.errores.length} ${d.errores.length===1?"error":"errores"} que BO va a rechazar</h3><p>Corrígelos en tu Excel y vuelve a arrastrarlo. No generé archivos para que no subas uno malo.</p></div>`;
+    b.innerHTML = `<div class="big">${ICON_BAD}</div><div><h3>${d.errores.length} ${d.errores.length===1?"error":"errores"} que BO va a rechazar</h3><p>${MODO==="form"?"Corrígelos arriba (botón Editar de la obra, o el lápiz del autor o la editorial) y vuelve a generar.":"Corrígelos en tu Excel y vuelve a arrastrarlo."} No generé archivos para que no subas uno malo.</p></div>`;
   }
   // descargas
   const dl = $("#descargas");
   if (d.ok){
     const por = {}; d.descargas.forEach(x => por[x.nombre.split(".").pop()] = x);
-    dl.innerHTML = `<div class="dl">${["mdb","txt","csv"].map(k => {
-      const f = FMT[k], x = por[k];
-      if (!x) return `<div class="card file off"><div class="ext" style="background:${f.c}">${k.toUpperCase()}</div><h4>${f.t}</h4><p>No se pudo generar: ${esc(d.mdb_error||"")}</p></div>`;
-      return `<div class="card file">${f.tag?`<span class="tag">${f.tag}</span>`:""}<div class="ext" style="background:${f.c}">${k.toUpperCase()}</div><h4>${f.t}</h4><p>${f.p}</p>
-        <a class="btn primary" href="/api/descargar/${d.job}/${encodeURIComponent(x.nombre)}">Descargar</a></div>`;
-    }).join("")}</div>
-    <div class="row-actions">
-      <a class="btn" href="/api/descargar/${d.job}/todo.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 20h16"/></svg>Descargar todo (.zip)</a>
-      <button class="btn" onclick="fetch('/api/abrir/${d.job}',{method:'POST'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir carpeta</button>
-    </div>`;
+    const m = por.mdb, carpeta = `<button class="btn" onclick="fetch('/api/abrir/${d.job}',{method:'POST'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Abrir carpeta</button>`;
+    dl.innerHTML = (m
+      ? `<div class="card mdb"><div class="ext">MDB</div><div><h4>Archivo de Access para BO</h4><p>${esc(m.nombre)} · tabla SWI con ${d.filas} filas</p></div><span class="sp"></span>${carpeta}
+          <a class="btn primary" href="/api/descargar/${d.job}/${encodeURIComponent(m.nombre)}">Descargar Access</a></div>`
+      : `<div class="banner bad"><div><h3>No se pudo crear el Access</h3><p>${esc(d.mdb_error||"")}</p></div></div>`)
+      + `<details class="otros"><summary>Otros formatos (TXT y CSV)</summary><div class="row-actions">${["txt","csv"].filter(k=>por[k]).map(k =>
+          `<a class="btn" href="/api/descargar/${d.job}/${encodeURIComponent(por[k].nombre)}" title="${esc(FMT[k].p)}">${FMT[k].t}</a>`).join("")}
+          <a class="btn" href="/api/descargar/${d.job}/todo.zip">Todo (.zip)</a></div></details>`;
   } else dl.innerHTML = "";
 
   // pestañas
@@ -305,11 +645,15 @@ function lista(items, tipo, etiqueta){
   if (!items.length) return `<div class="empty">Nada por aquí 👌</div>`;
   // agrupa mensajes iguales para no repetir 60 veces lo mismo
   const g = new Map();
-  items.forEach(x => { const k = (x.campo||"")+"|"+x.msg; if(!g.has(k)) g.set(k,{...x, filas:[]}); if (x.fila) g.get(k).filas.push(x.fila); });
+  items.forEach(x => { const k = (x.campo||"")+"|"+x.msg; if(!g.has(k)) g.set(k,{...x, filas:[], obras:[]}); if (x.fila) g.get(k).filas.push(x.fila); if (x.obra) g.get(k).obras.push(x.obra); });
+  // en el formulario no hay filas de Excel: se muestra el codigo de la obra
+  const donde = x => MODO==="form" ? (x.obras.length ? (new Set(x.obras).size>1?"Obras ":"Obra ")+resumirObras(x.obras) : "Lote")
+                                   : (x.filas.length ? (x.filas.length>1?"Filas ":"Fila ")+resumirFilas(x.filas) : "Archivo");
   return [...g.values()].map(x => `<div class="item"><span class="pill ${tipo}">${etiqueta}</span><div>
     <div>${esc(x.msg)}</div>
-    <div class="filas">${x.campo?`<span class="campo">${esc(x.campo)}</span> · `:""}${x.filas.length?(x.filas.length>1?"Filas ":"Fila ")+resumirFilas(x.filas):"Archivo"}</div></div></div>`).join("");
+    <div class="filas">${x.campo?`<span class="campo">${esc(x.campo)}</span> · `:""}${esc(donde(x))}</div></div></div>`).join("");
 }
+function resumirObras(o){ o=[...new Set(o)]; return o.length>8 ? o.slice(0,8).join(", ")+` y ${o.length-8} más` : o.join(", "); }
 function resumirFilas(f){ f=[...new Set(f)].sort((a,b)=>a-b); return f.length>12 ? f.slice(0,12).join(", ")+` y ${f.length-12} más` : f.join(", "); }
 
 function tablaObras(obras){
