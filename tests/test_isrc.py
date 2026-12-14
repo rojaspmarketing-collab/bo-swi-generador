@@ -199,7 +199,19 @@ class TestServidor(unittest.TestCase):
             self.assertEqual((r["registros"], r["obras"]), (2, 2))
             with self.assertRaises(ValueError):
                 app.generar_isrc_bo({"job": d["job"], "filas": [0], "manuales": [{"titulo": "X", "isrc": "malo"}]})
-            self.assertIn("obras - ISRC BO.csv", app.TRABAJOS[d["job"]]["archivos"])
+            # la busqueda y su revision quedan guardadas y se pueden retomar
+            app.guardar_revision({"job": d["job"], "revision": {"decision": {"0": True}, "quitar": [1],
+                                  "manuales": [{"codigo": "DF2", "titulo": "El Trofeo", "isrc": "COF012600999"}]}})
+            h = app.historial_isrc()
+            self.assertEqual((len(h), h[0]["nombre"], h[0]["manuales"]), (1, "obras.csv", 1))
+            app.TRABAJOS.clear()
+            r = app.abrir_busqueda({"id": h[0]["id"]})
+            self.assertEqual(r["revision"]["quitar"], [1])
+            self.assertEqual(len(r["filas"]), len(e["filas"]))
+            self.assertEqual(app.generar_isrc_bo({"job": r["job"]})["registros"], 2)
+            with self.assertRaises(ValueError):
+                app.abrir_busqueda({"id": "../otra"})
+            self.assertIn("obras - ISRC BO.csv", app.TRABAJOS[r["job"]]["archivos"])
         finally:
             isrc.leer_credenciales, isrc.Spotify = viejo
 

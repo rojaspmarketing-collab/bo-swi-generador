@@ -123,3 +123,10 @@ Antes de generar, la pantalla pide revisar: (1) cada coincidencia *Por confirmar
 El archivo no se genera mientras quede alguna coincidencia sin decidir, y un ISRC manual mal escrito se rechaza.
 Si guardas el ejemplo oficial como `plantillas/ISRC_oficial.mdb`, el programa copia ese archivo, le borra
 las filas de ejemplo y pone las tuyas, así la estructura queda idéntica a la de BO.
+
+### Continuar una búsqueda ya hecha
+
+Cada búsqueda queda guardada en su carpeta de `salida/` (archivo `busqueda.json`) junto con lo que ya se
+revisó: decisiones, ISRC quitados y los agregados a mano. En **Asociar ISRC a las obras** aparece la lista
+*Continuar una búsqueda ya hecha*, con el estado de cada una (falta revisar, falta generar, archivo generado).
+Retomarla no vuelve a consultar Spotify.

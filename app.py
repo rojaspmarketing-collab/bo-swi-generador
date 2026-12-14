@@ -191,6 +191,80 @@ def entregar(nombre, res):
 
 # ---------------------------------------------------------------- busqueda de ISRC
 BUSQUEDAS = {}      # job -> estado; el navegador lo consulta mientras Spotify responde
+ARCHIVO_BUSQUEDA = "busqueda.json"      # la busqueda y su revision, para poder continuarla otro dia
+REVISION_VACIA = {"decision": {}, "quitar": [], "manuales": []}
+
+
+def guardar_busqueda(t):
+    """Deja en la carpeta de la busqueda todo lo necesario para retomarla sin volver a consultar Spotify."""
+    datos = {"nombre": t["nombre"], "fecha": t["fecha"], "base": t["base"], "filas": t["filas"],
+             "autores": [[c, ti, a] for (c, ti), a in t["autores"].items()],
+             "revision": t.get("revision") or dict(REVISION_VACIA), "generado": t.get("generado", "")}
+    tmp = os.path.join(t["carpeta"], ARCHIVO_BUSQUEDA + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(datos, fh, ensure_ascii=False)
+    os.replace(tmp, os.path.join(t["carpeta"], ARCHIVO_BUSQUEDA))
+
+
+def _leer_busqueda(carpeta):
+    with open(os.path.join(carpeta, ARCHIVO_BUSQUEDA), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _pendientes(filas, revision):
+    decididas = set(str(k) for k in (revision.get("decision") or {}))
+    return sum(1 for i, f in enumerate(filas) if f[8] == isrc.REV and str(i) not in decididas)
+
+
+def historial_isrc():
+    """Busquedas guardadas, la mas reciente primero."""
+    lista = []
+    for nombre in sorted(os.listdir(SALIDA), reverse=True) if os.path.isdir(SALIDA) else []:
+        carpeta = os.path.join(SALIDA, nombre)
+        if not os.path.exists(os.path.join(carpeta, ARCHIVO_BUSQUEDA)):
+            continue
+        try:
+            d = _leer_busqueda(carpeta)
+            lista.append({"id": nombre, "nombre": d["nombre"], "fecha": d["fecha"], "resumen": isrc.resumen(d["filas"]),
+                          "pendientes": _pendientes(d["filas"], d.get("revision") or {}),
+                          "manuales": len((d.get("revision") or {}).get("manuales") or []),
+                          "generado": d.get("generado", "")})
+        except Exception:
+            continue        # una carpeta danada no debe tumbar la lista
+    return lista
+
+
+def abrir_busqueda(pedido):
+    """Carga una busqueda guardada y devuelve lo mismo que entrega una busqueda recien hecha."""
+    nombre = os.path.basename(str(pedido.get("id") or ""))      # solo carpetas directas de salida/
+    carpeta = os.path.join(SALIDA, nombre)
+    if not nombre or not os.path.exists(os.path.join(carpeta, ARCHIVO_BUSQUEDA)):
+        raise ValueError("Esa búsqueda ya no está en la carpeta de salida")
+    d = _leer_busqueda(carpeta)
+    archivos = OrderedDict()
+    for n in sorted(os.listdir(carpeta)):
+        if n.lower().endswith((".xlsx", ".mdb", ".csv")):
+            with open(os.path.join(carpeta, n), "rb") as fh:
+                archivos[n] = fh.read()
+    job = uuid.uuid4().hex[:12]
+    TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": d["base"], "nombre": d["nombre"],
+                     "fecha": d["fecha"], "filas": d["filas"], "autores": {(c, ti): a for c, ti, a in d["autores"]},
+                     "revision": d.get("revision") or dict(REVISION_VACIA), "generado": d.get("generado", "")}
+    return {"job": job, "nombre": d["nombre"], "fecha": d["fecha"], "archivo": d["base"] + ".xlsx",
+            "filas": d["filas"], "resumen": isrc.resumen(d["filas"]), "revision": TRABAJOS[job]["revision"],
+            "generado": [n for n in archivos if " - ISRC BO." in n]}
+
+
+def guardar_revision(pedido):
+    t = TRABAJOS.get(str(pedido.get("job") or ""))
+    if not t or "filas" not in t:
+        raise ValueError("Esa búsqueda ya no existe; ábrela de nuevo desde la lista")
+    r = pedido.get("revision") or {}
+    t["revision"] = {"decision": {str(k): bool(v) for k, v in (r.get("decision") or {}).items()},
+                     "quitar": [int(i) for i in (r.get("quitar") or [])],
+                     "manuales": [m for m in (r.get("manuales") or []) if isinstance(m, dict)]}
+    guardar_busqueda(t)
+    return {"ok": True}
 
 
 def iniciar_isrc(nombre, contenido):
@@ -219,8 +293,10 @@ def iniciar_isrc(nombre, contenido):
             for n, datos in archivos.items():
                 with open(os.path.join(carpeta, n), "wb") as fh:
                     fh.write(datos)
-            TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": base,
-                             "filas": filas, "autores": autores}
+            TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": base, "nombre": nombre,
+                             "fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "filas": filas, "autores": autores,
+                             "revision": dict(REVISION_VACIA), "generado": ""}
+            guardar_busqueda(TRABAJOS[job])
             estado.update(hecho=len(obras), listo=True, carpeta=carpeta, archivo=base + ".xlsx",
                           columnas=isrc.COLUMNAS, filas=filas, resumen=isrc.resumen(filas))
         except isrc.ErrorSpotify as e:
@@ -259,6 +335,10 @@ def generar_isrc_bo(pedido):
         with open(os.path.join(t["carpeta"], n), "wb") as fh:
             fh.write(datos)
     t["archivos"].update(nuevos)
+    if not mdb_error:
+        t["generado"] = f"{datetime.now():%Y-%m-%d %H:%M}"
+    if "nombre" in t:
+        guardar_busqueda(t)
     return {"registros": len(registros), "obras": len({r["Songcode"] or r["SongTitle"] for r in registros}), "avisos": avisos, "mdb_error": mdb_error,
             "plantilla_oficial": os.path.exists(PLANTILLA_ISRC),
             "descargas": [{"nombre": n, "tam": len(d)} for n, d in nuevos.items()]}
@@ -315,6 +395,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(cfg)
             elif ruta == "/api/datos":
                 self._json(leer_datos())
+            elif ruta == "/api/isrc/historial":
+                self._json(historial_isrc())
             elif ruta == "/api/isrc/config":
                 self._json({"configurado": bool(isrc.leer_credenciales()[0])})
             elif ruta.startswith("/api/isrc/estado/"):
@@ -364,6 +446,12 @@ class Handler(BaseHTTPRequestHandler):
                 nombre = unquote(self.headers.get("X-Filename") or "archivo.csv")
                 try:
                     self._json(iniciar_isrc(nombre, self._leer_cuerpo()))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
+            elif ruta in ("/api/isrc/abrir", "/api/isrc/revision"):
+                try:
+                    f = abrir_busqueda if ruta.endswith("abrir") else guardar_revision
+                    self._json(f(json.loads(self._leer_cuerpo() or b"{}")))
                 except ValueError as e:
                     self._json({"error": str(e)}, 400)
             elif ruta == "/api/isrc/bo":
