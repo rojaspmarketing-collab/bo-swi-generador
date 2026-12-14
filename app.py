@@ -3,6 +3,7 @@
 BO SWI Generador - aplicacion local.
 Abre una pagina en el navegador donde arrastras tu Excel y obtienes el SWI en Access, TXT y CSV.
 Todo corre en tu computador (127.0.0.1); ningun archivo sale a internet.
+La unica excepcion es "Buscar ISRC": envia a Spotify el artista y el titulo de cada obra.
 """
 import io
 import json
@@ -24,6 +25,8 @@ from swi import __version__
 from swi.procesador import procesar, procesar_filas, fmt_pct, suma_share
 from swi.escritores import generar_csv, generar_txt, generar_mdb
 from swi.plantilla import generar_plantilla
+from swi import isrc
+from swi.procesador import leer_archivo
 from swi.tablas import SOCIEDADES, PAISES, GRUPOS, ROLES, WRI_UNK, FIELDS
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -181,6 +184,47 @@ def entregar(nombre, res):
     return salida
 
 
+# ---------------------------------------------------------------- busqueda de ISRC
+BUSQUEDAS = {}      # job -> estado; el navegador lo consulta mientras Spotify responde
+
+
+def iniciar_isrc(nombre, contenido):
+    cid, secreto = isrc.leer_credenciales()
+    if not cid:
+        raise ValueError("Faltan las credenciales de Spotify. Crea el archivo .env (mira .env.ejemplo) "
+                         "y vuelve a abrir el programa.")
+    obras = isrc.obras_de_filas(leer_archivo(nombre, contenido))
+    if not obras:
+        raise ValueError("El archivo no tiene obras")
+    job = uuid.uuid4().hex[:12]
+    estado = BUSQUEDAS[job] = {"listo": False, "error": None, "hecho": 0, "total": len(obras), "obra": ""}
+
+    def avance(i, n, titulo):
+        estado.update(hecho=i - 1, obra=titulo)
+
+    def trabajar():
+        try:
+            filas = isrc.buscar_isrc(obras, isrc.Spotify(cid, secreto), avance)
+            base = nombre_base(nombre) + " - ISRC"
+            archivos = OrderedDict([(base + ".xlsx", isrc.generar_excel(filas))])
+            carpeta = os.path.join(SALIDA, f"{datetime.now():%Y-%m-%d_%H%M%S} {base}")
+            os.makedirs(carpeta, exist_ok=True)
+            for n, datos in archivos.items():
+                with open(os.path.join(carpeta, n), "wb") as fh:
+                    fh.write(datos)
+            TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": base}
+            estado.update(hecho=len(obras), listo=True, carpeta=carpeta, archivo=base + ".xlsx",
+                          columnas=isrc.COLUMNAS, filas=filas, resumen=isrc.resumen(filas))
+        except isrc.ErrorSpotify as e:
+            estado.update(listo=True, error=str(e))
+        except Exception as e:
+            traceback.print_exc()
+            estado.update(listo=True, error="Falló la búsqueda: " + str(e))
+
+    threading.Thread(target=trabajar, daemon=True).start()
+    return {"job": job, "total": len(obras)}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "BOSWI/" + __version__
 
@@ -232,6 +276,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(cfg)
             elif ruta == "/api/datos":
                 self._json(leer_datos())
+            elif ruta == "/api/isrc/config":
+                self._json({"configurado": bool(isrc.leer_credenciales()[0])})
+            elif ruta.startswith("/api/isrc/estado/"):
+                e = BUSQUEDAS.get(ruta.rsplit("/", 1)[-1])
+                self._json(e or {"error": "Esa búsqueda ya no existe; vuelve a subir el archivo", "listo": True},
+                           200 if e else 404)
             elif ruta == "/api/tablas":
                 self._json({
                     "sociedades": [{"codigo": c, "nombre": n, "pais": p} for c, (n, p) in SOCIEDADES.items()],
@@ -271,6 +321,12 @@ class Handler(BaseHTTPRequestHandler):
                 nombre = unquote(self.headers.get("X-Filename") or "archivo.xlsx")
                 opciones = json.loads(unquote(self.headers.get("X-Opciones") or "{}"))
                 self._json(procesar_subida(nombre, self._leer_cuerpo(), opciones))
+            elif ruta == "/api/isrc":
+                nombre = unquote(self.headers.get("X-Filename") or "archivo.csv")
+                try:
+                    self._json(iniciar_isrc(nombre, self._leer_cuerpo()))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
             elif ruta == "/api/config":
                 self._json(guardar_config(json.loads(self._leer_cuerpo() or b"{}")))
             elif ruta == "/api/datos":

@@ -1,0 +1,155 @@
+# -*- coding: utf-8 -*-
+import io
+import os
+import sys
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from swi import isrc
+from swi.tablas import FIELDS
+
+
+def pista(id_, nombre, artistas, codigo, ms=200000):
+    return {"id": id_, "name": nombre, "artists": [{"name": a} for a in artistas],
+            "external_ids": {"isrc": codigo}, "duration_ms": ms,
+            "external_urls": {"spotify": "https://open.spotify.com/track/" + id_}}
+
+
+class SpotifyFalso:
+    """Devuelve siempre el mismo catalogo; la seleccion la hace swi.isrc."""
+    isrc = isrc.Spotify.isrc
+
+    def __init__(self, catalogo):
+        self.catalogo, self.consultas = catalogo, []
+
+    def buscar(self, q):
+        self.consultas.append(q)
+        return list(self.catalogo)
+
+
+CATALOGO = [
+    pista("a1", "Mala", ["Giblack"], "ESA012173678"),
+    pista("a2", "Mala", ["Giblack"], "ESA012173678"),                 # mismo ISRC, otro lanzamiento
+    pista("a3", "Mala - En Vivo", ["El Imperio", "Giblack"], "FR0000000001"),
+    pista("a4", "Mala Mujer", ["Giblack", "Mc Car"], "ES75E2408679"),  # otra obra
+    pista("a5", "Mala", ["Otro Artista"], "US0000000009"),             # otro artista
+]
+
+
+class TestCoincidencia(unittest.TestCase):
+    def c(self, obra, interprete, nombre, artistas):
+        return isrc.clasificar(obra, interprete, pista("x", nombre, artistas, "X"))
+
+    def test_exacta_con_sufijos_de_version(self):
+        self.assertEqual(self.c("Yo Soy", "Giblack", "Yo Soy - En Vivo", ["Giblack", "Wilfran Jr"])[0], isrc.OK)
+        self.assertEqual(self.c("Se Acabo El Respeto (Feat. DJ Nicolas Jr & K7 Studio) [En Vivo]",
+                                "Giblack Feat. DJ Nicolas Jr & K7 Studio",
+                                "Se Acabó El Respeto - En Vivo", ["Giblack"])[0], isrc.OK)
+        self.assertEqual(self.c("Ando Rulay", "Giblack", "Ando Rulay GiBlack - Version Emisora",
+                                ["LOS DE LA X", "Giblack"])[0], isrc.OK)
+
+    def test_titulo_parecido_queda_por_confirmar(self):
+        self.assertEqual(self.c("Viva La Vida", "Giblack", "Vive La Vida", ["Giblack"])[0], isrc.REV)
+        self.assertEqual(self.c("El Machuca", "Giblack - Jota L", "Soy Tu Hombre (El Machuca) - En Vivo",
+                                ["El Imperio de Cartagena", "Giblack"])[0], isrc.REV)
+
+    def test_artista_con_otro_nombre_queda_por_confirmar(self):
+        r = self.c("La Cama Floja", "Giblack", "La Cama Floja", ["Jeivy Dance", "G Black"])
+        self.assertEqual(r[0], isrc.REV)
+        self.assertIn("artista", r[2])
+
+    def test_descarta_otro_artista_y_otro_titulo(self):
+        self.assertIsNone(self.c("El Esclavo", "Giblack", "El Esclavo", ["Mr Black El Presidente"]))
+        self.assertIsNone(self.c("Amor Enfermizo", "Giblack", "Guayabo Enfermizo", ["Giblack"]))
+
+
+class TestBusqueda(unittest.TestCase):
+    def test_un_isrc_por_fila_y_distintos_se_conservan(self):
+        filas = isrc.buscar_obra(SpotifyFalso(CATALOGO), "DF1", "Mala", "Giblack", pausa=0)
+        codigos = [f[3] for f in filas]
+        self.assertEqual(codigos, ["ESA012173678", "FR0000000001"])       # sin repetir, sin 'Mala Mujer'
+        self.assertIn("2 lanzamientos", filas[0][9])
+        self.assertTrue(all(f[8] == isrc.OK for f in filas))
+
+    def test_no_encontrada(self):
+        filas = isrc.buscar_obra(SpotifyFalso(CATALOGO), "DF2", "El Trofeo", "Giblack", pausa=0)
+        self.assertEqual([(f[3], f[8]) for f in filas], [("", isrc.NO)])
+
+    def test_sin_interprete_no_consulta(self):
+        sp = SpotifyFalso(CATALOGO)
+        filas = isrc.buscar_obra(sp, "DF3", "Mala", "", pausa=0)
+        self.assertEqual(filas[0][8], isrc.NO)
+        self.assertEqual(sp.consultas, [])
+
+    def test_parecida_se_conserva_si_no_hay_exacta(self):
+        cat = [pista("b1", "Vive La Vida", ["Giblack"], "COAF42391122")]
+        filas = isrc.buscar_obra(SpotifyFalso(cat), "DF4", "Viva La Vida", "Giblack", pausa=0)
+        self.assertEqual([(f[3], f[8]) for f in filas], [("COAF42391122", isrc.REV)])
+
+
+class TestArchivo(unittest.TestCase):
+    def test_swi_una_obra_por_codigo(self):
+        cab = list(FIELDS)
+        def fila(cod, tit, art, autor):
+            d = dict(SONG_CODE=cod, SONG_TITLE=tit, PERFORMER_NAME=art, WRITER_LAST_NAME=autor)
+            return [d.get(c, "") for c in cab]
+        filas = [cab, fila("DF1", "El Lío", "", "WRITER UNKNOWN"), fila("DF1", "El Lío", "Giblack", "Alvarez"),
+                 fila("DF2", "Mala", "Giblack", "Alvarez")]
+        self.assertEqual(isrc.obras_de_filas(filas), [("DF1", "El Lío", "Giblack"), ("DF2", "Mala", "Giblack")])
+
+    def test_archivo_simple_artista_obra(self):
+        filas = [["Artista", "Obra"], ["Giblack", "Mala"], ["Giblack", "Mala"], ["Giblack", "F5"]]
+        self.assertEqual(isrc.obras_de_filas(filas), [("", "Mala", "Giblack"), ("", "F5", "Giblack")])
+
+    def test_sin_columnas(self):
+        with self.assertRaises(ValueError):
+            isrc.obras_de_filas([["a", "b"], ["1", "2"]])
+
+    def test_excel_y_resumen(self):
+        sp = SpotifyFalso(CATALOGO)
+        filas = isrc.buscar_isrc([("DF1", "Mala", "Giblack"), ("DF2", "El Trofeo", "Giblack")], sp)
+        r = isrc.resumen(filas)
+        self.assertEqual((r["obras"], r["obras_ok"], r["obras_no"], r["isrc"]), (2, 1, 1, 2))
+        import openpyxl
+        ws = openpyxl.load_workbook(io.BytesIO(isrc.generar_excel(filas))).active
+        self.assertEqual([c.value for c in ws[1]], isrc.COLUMNAS)
+        self.assertEqual(ws.max_row, 4)
+
+
+class TestServidor(unittest.TestCase):
+    def test_flujo_completo_con_spotify_simulado(self):
+        import app
+        import tempfile
+        app.SALIDA = tempfile.mkdtemp()
+        viejo = (isrc.leer_credenciales, isrc.Spotify)
+        isrc.leer_credenciales = lambda: ("id", "secreto")
+        isrc.Spotify = lambda cid, sec: SpotifyFalso(CATALOGO)
+        try:
+            csv = "SONG_CODE,SONG_TITLE,PERFORMER_NAME\r\nDF1,Mala,Giblack\r\nDF2,El Trofeo,Giblack\r\n"
+            d = app.iniciar_isrc("obras.csv", csv.encode("utf-8"))
+            e = app.BUSQUEDAS[d["job"]]
+            for _ in range(200):
+                if e["listo"]:
+                    break
+                time.sleep(0.05)
+            self.assertIsNone(e["error"])
+            self.assertEqual(e["resumen"]["isrc"], 2)
+            self.assertIn("obras - ISRC.xlsx", app.TRABAJOS[d["job"]]["archivos"])
+        finally:
+            isrc.leer_credenciales, isrc.Spotify = viejo
+
+    def test_sin_credenciales_avisa(self):
+        import app
+        viejo = isrc.leer_credenciales
+        isrc.leer_credenciales = lambda: (None, None)
+        try:
+            with self.assertRaises(ValueError):
+                app.iniciar_isrc("obras.csv", b"SONG_TITLE,PERFORMER_NAME\r\nMala,Giblack\r\n")
+        finally:
+            isrc.leer_credenciales = viejo
+
+
+if __name__ == "__main__":
+    unittest.main()

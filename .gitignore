@@ -1,6 +1,7 @@
 # resultados y datos reales: nunca al repo
 salida/
 config.json
+.env
 datos.json
 datos.json.tmp
 plantillas/*.mdb

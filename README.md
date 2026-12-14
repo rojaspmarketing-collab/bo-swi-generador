@@ -19,7 +19,8 @@ tres formatos que acepta BO, después de revisarlo contra todas las reglas del
 4. Si todo está bien, descarga el `.mdb`, el `.txt` o el `.csv` y súbelo a BO.
    Si hay errores, el programa te dice la fila y el campo exactos.
 
-Todo corre en tu computador (`127.0.0.1`). Ningún archivo sale a internet.
+Todo corre en tu computador (`127.0.0.1`). Ningún archivo sale a internet; la única excepción es
+**Buscar ISRC**, que envía a Spotify el artista y el título de cada obra.
 Los resultados también quedan guardados en la carpeta `salida/`.
 
 ## Qué revisa y qué corrige
@@ -61,6 +62,7 @@ swi/tablas.py       layout, sociedades, territorios y roles de la guía v1.4
 swi/procesador.py   lectura, normalización, correcciones y validación
 swi/escritores.py   CSV, TXT y MDB
 swi/plantilla.py    plantilla Excel con listas desplegables
+swi/isrc.py         búsqueda de ISRC en Spotify y Excel obra → ISRC
 ```
 
 ## Dos formas de trabajar
@@ -74,3 +76,29 @@ y el título. Enter agrega la obra al lote y deja el formulario listo para la si
 
 Las dos pasan por las mismas correcciones y validaciones de la guía SWI. BO está recibiendo solo el
 archivo de Access, así que el `.mdb` es la descarga principal; el TXT y el CSV quedan en "Otros formatos".
+
+## Buscar ISRC
+
+Tercer modo del programa: arrastras el SWI de BO (o cualquier Excel/CSV con columnas de artista y obra)
+y recibes un Excel con los ISRC de cada obra, tomados de la Web API de Spotify.
+
+**Configuración (una sola vez).** Copia `.env.ejemplo` como `.env` y pon el Client ID y el Client Secret
+de tu app de [Spotify for Developers](https://developer.spotify.com/dashboard). El `.env` está en el
+`.gitignore`: las credenciales nunca se suben al repositorio.
+
+**Cómo decide.** Por cada obra busca "artista + título" y solo acepta grabaciones donde aparece ese artista.
+
+| Estado | Cuándo |
+|---|---|
+| **Asociado** | Mismo artista y mismo título (se ignoran sufijos como *En Vivo*, *Remix*, *Versión…*). |
+| **Por confirmar** | Título parecido (`Vive La Vida` para `Viva La Vida`) o artista acreditado con otro nombre (`G Black`). La nota dice el motivo. |
+| **No encontrada** | Ninguna grabación de ese artista con ese título. |
+
+Un ISRC sale una sola vez por obra: si varios lanzamientos comparten ISRC queda una fila (la nota dice
+cuántos eran). Si la obra tiene grabaciones distintas (estudio, en vivo, remix) sale una fila por cada ISRC.
+
+También funciona sin abrir la página:
+
+```
+python -m swi.isrc "BO - SWI - Autor.csv"
+```

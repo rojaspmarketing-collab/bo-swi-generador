@@ -42,13 +42,13 @@ header .sp{flex:1}
 .step p{margin:0;font-size:13.5px;color:var(--ink-2)}
 .step p strong{color:var(--ink);display:block;font-size:14px}
 .step a{color:var(--brand);cursor:pointer;font-weight:600;text-decoration:none}
-#drop{padding:46px 20px;text-align:center;border:2px dashed var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;transition:.15s;position:relative}
-#drop:hover,#drop.over{border-color:var(--brand);background:var(--brand-soft)}
+#drop,.dropx{padding:46px 20px;text-align:center;border:2px dashed var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;transition:.15s;position:relative}
+#drop:hover,#drop.over,.dropx:hover,.dropx.over{border-color:var(--brand);background:var(--brand-soft)}
 #drop .ico{width:56px;height:56px;margin:0 auto 10px;border-radius:16px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center}
 #drop.over .ico{background:var(--panel)}
-#drop h2{margin:0 0 4px;font-size:20px}
-#drop p{margin:0;color:var(--ink-2)}
-#drop .fmt{margin-top:10px;font-size:12.5px;color:var(--ink-3)}
+#drop h2,.dropx h2{margin:0 0 4px;font-size:20px}
+#drop p,.dropx p{margin:0;color:var(--ink-2)}
+#drop .fmt,.dropx .fmt{margin-top:10px;font-size:12.5px;color:var(--ink-3)}
 .opts{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:12px 4px 0;color:var(--ink-2);font-size:13.5px}
 .switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
 .switch input{display:none}
@@ -121,7 +121,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;font-size:14px}
 .toast.on{opacity:1;transform:translateX(-50%)}
 footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
-.modos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.modos{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px}
 .modo{text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;font-weight:600;font-size:15.5px}
 .modo small{display:block;font-weight:400;color:var(--ink-2);font-size:13px;margin-top:2px}
 .modo.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
@@ -183,6 +183,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
   <div class="modos">
     <button class="modo on" data-m="form">Documentar obras<small>Formulario: llenas autores y editorial una vez y solo cambias la obra</small></button>
     <button class="modo" data-m="masivo">Carga masiva<small>Subir un Excel con muchas obras ya listas</small></button>
+    <button class="modo" data-m="isrc">Buscar ISRC<small>Asociar cada obra con sus ISRC de Spotify</small></button>
   </div>
 
   <div id="mForm">
@@ -228,6 +229,32 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
   </div>
   <div class="opts">
     <label class="switch"><input type="checkbox" id="c100" checked><i></i>Completar con WRITER UNKNOWN cuando los autores no sumen 100%</label>
+  </div>
+
+  <div id="mIsrc" style="display:none">
+    <div id="isrcFalta" class="banner" style="display:none"></div>
+    <div id="dropI" class="dropx" tabindex="0">
+      <h2>Arrastra el archivo de obras aquí</h2>
+      <p>o haz clic para elegirlo</p>
+      <div class="fmt">El SWI de BO (.csv, .xlsx) o cualquier Excel con columnas de artista y obra. Se envía a Spotify solo el artista y el título.</div>
+      <input type="file" id="fileI" accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden>
+    </div>
+    <div id="isrcBusy" class="card" style="display:none;margin-top:18px;padding:28px;text-align:center;color:var(--ink-2)">
+      <div class="spin"></div><div id="isrcTxt">Buscando…</div>
+      <progress id="isrcBar" value="0" max="1" style="width:min(420px,90%);margin-top:12px"></progress>
+    </div>
+    <section id="isrcRes" style="display:none;margin-top:18px">
+      <div id="isrcBanner" class="banner"></div>
+      <div class="stats">
+        <div class="card stat"><span>Obras</span><strong id="iObras">0</strong></div>
+        <div class="card stat"><span>ISRC</span><strong id="iIsrc">0</strong></div>
+        <div class="card stat c"><span>Asociadas</span><strong id="iOk">0</strong></div>
+        <div class="card stat w"><span>Por confirmar</span><strong id="iRev">0</strong></div>
+        <div class="card stat e"><span>No encontradas</span><strong id="iNo">0</strong></div>
+      </div>
+      <div id="isrcDesc" style="margin:14px 0"></div>
+      <div class="card"><div class="scroll" id="isrcTabla"></div></div>
+    </section>
   </div>
 
   <div id="busy" class="card" style="margin-top:18px"><div class="spin"></div>Revisando y generando archivos…</div>
@@ -358,10 +385,13 @@ async function init(){
 // ---------- modos
 let MODO = "form";
 function ponerModo(m){
-  MODO = m === "masivo" ? "masivo" : "form";
+  MODO = ["masivo","isrc"].includes(m) ? m : "form";
   document.querySelectorAll(".modo").forEach(b => b.classList.toggle("on", b.dataset.m === MODO));
   $("#mForm").style.display = MODO === "form" ? "" : "none";
   $("#mMasivo").style.display = MODO === "masivo" ? "" : "none";
+  $("#mIsrc").style.display = MODO === "isrc" ? "" : "none";
+  document.querySelector(".opts").style.display = MODO === "isrc" ? "none" : "";
+  if (MODO === "isrc") revisarIsrc();
   $("#res").style.display = "none";
   try{ localStorage.setItem("modo", MODO); }catch(e){}
 }
@@ -568,6 +598,57 @@ async function generarLote(){
 }
 
 // ---------- subida
+// ---------- buscar ISRC en Spotify
+async function revisarIsrc(){
+  const c = await (await fetch("/api/isrc/config")).json(), f = $("#isrcFalta");
+  f.style.display = c.configurado ? "none" : "";
+  f.className = "banner bad";
+  f.innerHTML = `<div><h3>Faltan las credenciales de Spotify</h3><p>En la carpeta del programa copia <b>.env.ejemplo</b> como <b>.env</b>, pon ahí el Client ID y el Client Secret de tu app de Spotify, y vuelve a abrir el programa.</p></div>`;
+}
+const dropI = $("#dropI"), inpI = $("#fileI");
+dropI.onclick = () => inpI.click();
+dropI.onkeydown = e => { if (e.key==="Enter"||e.key===" ") inpI.click(); };
+inpI.onchange = () => inpI.files[0] && buscarIsrc(inpI.files[0]);
+["dragenter","dragover"].forEach(ev => dropI.addEventListener(ev, e => { e.preventDefault(); dropI.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => dropI.addEventListener(ev, e => { e.preventDefault(); dropI.classList.remove("over"); }));
+dropI.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) buscarIsrc(f); });
+
+async function buscarIsrc(f){
+  $("#isrcRes").style.display = "none"; $("#isrcBusy").style.display = "block";
+  $("#isrcTxt").textContent = "Leyendo el archivo…"; $("#isrcBar").value = 0;
+  try{
+    const r = await fetch("/api/isrc", {method:"POST", body:f, headers:{"X-Filename": encodeURIComponent(f.name)}});
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    let e;
+    do {
+      await new Promise(ok => setTimeout(ok, 700));
+      e = await (await fetch("/api/isrc/estado/" + d.job)).json();
+      $("#isrcBar").max = e.total || 1; $("#isrcBar").value = e.hecho || 0;
+      $("#isrcTxt").textContent = `Buscando ${Math.min((e.hecho||0)+1, e.total||1)} de ${e.total||"?"}: ${e.obra||""}`;
+    } while (!e.listo);
+    if (e.error) throw new Error(e.error);
+    pintarIsrc(d.job, e);
+  }catch(err){ toast(err.message || "No se pudo buscar"); revisarIsrc(); }
+  finally{ $("#isrcBusy").style.display = "none"; inpI.value = ""; }
+}
+
+function pintarIsrc(job, e){
+  const r = e.resumen;
+  $("#iObras").textContent = r.obras; $("#iIsrc").textContent = r.isrc; $("#iOk").textContent = r.obras_ok;
+  $("#iRev").textContent = r.obras_revisar; $("#iNo").textContent = r.obras_no;
+  const b = $("#isrcBanner"); b.className = "banner ok";
+  b.innerHTML = `<div><h3>${r.isrc} ISRC para ${r.obras_ok + r.obras_revisar} de ${r.obras} obras</h3><p>${r.filas_revisar ? (r.filas_revisar===1 ? "1 fila quedó" : r.filas_revisar + " filas quedaron") + " «Por confirmar»: revisa la nota antes de usarlas." : "Todas las coincidencias son exactas."}</p></div>`;
+  $("#isrcDesc").innerHTML = `<a class="btn primary" href="/api/descargar/${job}/${encodeURIComponent(e.archivo)}">Descargar Excel</a> <button class="btn" onclick="fetch('/api/abrir/${job}',{method:'POST'})">Abrir carpeta</button>`;
+  const color = {"Asociado":"var(--ok)","Por confirmar":"var(--warn)","No encontrada":"var(--err)"};
+  $("#isrcTabla").innerHTML = `<table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th>En Spotify</th><th>Duración</th><th>Estado</th><th>Nota</th></tr></thead><tbody>${
+    e.filas.map(f => `<tr><td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td><td class="campo">${esc(f[3])}</td>
+      <td>${f[7] ? `<a href="${esc(f[7])}" target="_blank" rel="noopener">${esc(f[4])}</a>` : ""}<br><small style="color:var(--ink-2)">${esc(f[5])}</small></td>
+      <td>${esc(f[6])}</td><td><span class="dot" style="background:${color[f[8]]}"></span>${esc(f[8])}</td><td>${esc(f[9])}</td></tr>`).join("")}</tbody></table>`;
+  $("#isrcRes").style.display = "block";
+  $("#isrcRes").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
 const drop = $("#drop"), inp = $("#file");
 drop.onclick = () => inp.click();
 drop.onkeydown = e => { if (e.key==="Enter"||e.key===" ") inp.click(); };
