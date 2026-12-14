@@ -241,7 +241,11 @@ def generar_isrc_bo(pedido):
     indices = pedido.get("filas")
     if indices is not None and not isinstance(indices, list):
         raise ValueError("Selección no válida")
-    registros, avisos = isrc.registros_bo(t["filas"], t["autores"], indices)
+    manuales = isrc.filas_manuales(pedido.get("manuales"))       # ValueError si algun ISRC esta mal escrito
+    todas = t["filas"] + manuales
+    if indices is not None:
+        indices = [i for i in indices if isinstance(i, int)] + list(range(len(t["filas"]), len(todas)))
+    registros, avisos = isrc.registros_bo(todas, t["autores"], indices)
     if not registros:
         raise ValueError("No hay ISRC marcados para cargar")
     base = t["base"].replace(" - ISRC", "") + " - ISRC BO"
@@ -255,7 +259,7 @@ def generar_isrc_bo(pedido):
         with open(os.path.join(t["carpeta"], n), "wb") as fh:
             fh.write(datos)
     t["archivos"].update(nuevos)
-    return {"registros": len(registros), "avisos": avisos, "mdb_error": mdb_error,
+    return {"registros": len(registros), "obras": len({r["Songcode"] or r["SongTitle"] for r in registros}), "avisos": avisos, "mdb_error": mdb_error,
             "plantilla_oficial": os.path.exists(PLANTILLA_ISRC),
             "descargas": [{"nombre": n, "tam": len(d)} for n, d in nuevos.items()]}
 

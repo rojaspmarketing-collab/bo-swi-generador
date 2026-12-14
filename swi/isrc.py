@@ -253,6 +253,29 @@ def autores_de_filas(filas):
     return {}
 
 
+def limpiar_isrc(valor):
+    """'co-f01-25-00595' -> 'COF012500595'. Lanza ValueError si no quedan los 12 caracteres de un ISRC."""
+    v = re.sub(r"[^A-Z0-9]", "", str(valor or "").upper())
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{3}\d{7}", v):
+        raise ValueError(f"«{valor}» no es un ISRC válido (12 caracteres, ej. COF012500595)")
+    return v
+
+
+def filas_manuales(manuales):
+    """ISRC que el usuario escribe a mano, en el mismo formato de fila que los encontrados."""
+    filas = []
+    for m in manuales or []:
+        if not isinstance(m, dict):
+            raise ValueError("ISRC manual no válido")
+        tit = str(m.get("titulo") or "").strip()
+        if not tit:
+            raise ValueError("Falta la obra del ISRC manual")
+        interprete = str(m.get("interprete") or "").strip()
+        filas.append([str(m.get("codigo") or "").strip(), tit, interprete, limpiar_isrc(m.get("isrc")),
+                      "", interprete, "", "", OK, "Agregado a mano"])
+    return filas
+
+
 def registros_bo(filas, autores=None, indices=None):
     """
     Filas para la tabla ISRC de BO. Sin 'indices' van solo las coincidencias exactas (Asociado);

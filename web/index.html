@@ -125,6 +125,12 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
 .modo{text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;font-weight:600;font-size:15.5px}
 .modo small{display:block;font-weight:400;color:var(--ink-2);font-size:13px;margin-top:2px}
 .modo.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+.bloque{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:14px}
+.bloque h3{margin:0 0 2px;font-size:16.5px} .bloque summary{cursor:pointer}
+.ayuda{margin:0 0 10px;color:var(--ink-2);font-size:13.5px}
+.rev{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-top:8px}
+.rev.si{border-color:var(--ok);background:var(--ok-soft)} .rev.no{opacity:.6}
+.rev .rb{display:flex;gap:8px;flex:none}
 .sec{padding:18px 20px;margin-bottom:14px}
 .sh{display:flex;gap:12px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .sh>b{display:grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-size:13.5px}
@@ -253,7 +259,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
         <div class="card stat e"><span>No encontradas</span><strong id="iNo">0</strong></div>
       </div>
       <div id="isrcDesc" style="margin:14px 0"></div>
-      <div class="card"><div class="scroll" id="isrcTabla"></div></div>
+      <div id="isrcTabla"></div>
     </section>
   </div>
 
@@ -615,6 +621,7 @@ dropI.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) 
 
 async function buscarIsrc(f){
   $("#isrcRes").style.display = "none"; $("#isrcBusy").style.display = "block";
+  delete $("#isrcDesc").dataset.hecho;
   $("#isrcTxt").textContent = "Leyendo el archivo…"; $("#isrcBar").value = 0;
   try{
     const r = await fetch("/api/isrc", {method:"POST", body:f, headers:{"X-Filename": encodeURIComponent(f.name)}});
@@ -633,33 +640,105 @@ async function buscarIsrc(f){
   finally{ $("#isrcBusy").style.display = "none"; inpI.value = ""; }
 }
 
+// Revision despues de buscar: primero lo dudoso, luego lo que falta, al final lo que ya esta listo.
+let ISRC = null;     // {job, filas, decision:{i:true|false}, quitar:Set, manuales:[{codigo,titulo,isrc,interprete}]}
+const limpiaIsrc = v => String(v||"").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const isrcValido = v => /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(v);
+
 function pintarIsrc(job, e){
+  ISRC = {job, archivo: e.archivo, filas: e.filas, decision: {}, quitar: new Set(), manuales: []};
   const r = e.resumen;
   $("#iObras").textContent = r.obras; $("#iIsrc").textContent = r.isrc; $("#iOk").textContent = r.obras_ok;
   $("#iRev").textContent = r.obras_revisar; $("#iNo").textContent = r.obras_no;
-  const b = $("#isrcBanner"); b.className = "banner ok";
-  b.innerHTML = `<div><h3>${r.isrc} ISRC para ${r.obras_ok + r.obras_revisar} de ${r.obras} obras</h3><p>${r.filas_revisar ? (r.filas_revisar===1 ? "1 fila quedó" : r.filas_revisar + " filas quedaron") + " «Por confirmar»: revisa la nota antes de usarlas." : "Todas las coincidencias son exactas."}</p></div>`;
-  $("#isrcDesc").innerHTML = `<button class="btn primary" onclick="generarIsrcBO('${job}')">Generar Access para BO (.mdb)</button> <a class="btn" href="/api/descargar/${job}/${encodeURIComponent(e.archivo)}">Descargar Excel</a> <button class="btn" onclick="fetch('/api/abrir/${job}',{method:'POST'})">Abrir carpeta</button>
-    <div id="isrcBO" style="margin-top:10px;font-size:13.5px;color:var(--ink-2)">El Access lleva las filas marcadas en «BO». Las «Por confirmar» vienen sin marcar: márcalas solo si corresponden a la obra.</div>`;
-  const color = {"Asociado":"var(--ok)","Por confirmar":"var(--warn)","No encontrada":"var(--err)"};
-  $("#isrcTabla").innerHTML = `<table><thead><tr><th>BO</th><th>Código</th><th>Obra</th><th>ISRC</th><th>En Spotify</th><th>Duración</th><th>Estado</th><th>Nota</th></tr></thead><tbody>${
-    e.filas.map((f,i) => `<tr><td>${f[3] ? `<input type="checkbox" class="selBO" data-i="${i}" ${f[8]==="Asociado"?"checked":""} aria-label="Cargar a BO">` : ""}</td><td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td><td class="campo">${esc(f[3])}</td>
-      <td>${f[7] ? `<a href="${esc(f[7])}" target="_blank" rel="noopener">${esc(f[4])}</a>` : ""}<br><small style="color:var(--ink-2)">${esc(f[5])}</small></td>
-      <td>${esc(f[6])}</td><td><span class="dot" style="background:${color[f[8]]}"></span>${esc(f[8])}</td><td>${esc(f[9])}</td></tr>`).join("")}</tbody></table>`;
   $("#isrcRes").style.display = "block";
+  repintarIsrc();
   $("#isrcRes").scrollIntoView({behavior:"smooth", block:"start"});
 }
 
-async function generarIsrcBO(job){
-  const filas = [...document.querySelectorAll(".selBO:checked")].map(c => +c.dataset.i), caja = $("#isrcBO");
-  if (!filas.length) return toast("Marca al menos un ISRC");
+function obrasIsrc(){      // obras unicas del lote, para la lista de "agregar a mano"
+  const m = new Map();
+  ISRC.filas.forEach(f => m.set(f[0] + "\u0001" + f[1], {codigo: f[0], titulo: f[1], interprete: f[2]}));
+  return [...m.values()];
+}
+
+function repintarIsrc(){
+  const F = ISRC.filas, dudas = [], listas = [], sin = [];
+  F.forEach((f, i) => (f[8] === "Por confirmar" ? dudas : f[8] === "Asociado" ? listas : sin).push(i));
+  const pend = dudas.filter(i => !(i in ISRC.decision)).length;
+  const van = listas.filter(i => !ISRC.quitar.has(i)).length + dudas.filter(i => ISRC.decision[i] === true).length + ISRC.manuales.length;
+  const b = $("#isrcBanner"); b.className = "banner " + (pend ? "bad" : "ok");
+  b.innerHTML = pend
+    ? `<div><h3>Te ${pend === 1 ? "falta 1 coincidencia" : "faltan " + pend + " coincidencias"} por revisar</h3><p>Abre el enlace, escucha y marca si es la obra o no. Después se genera el archivo para BO.</p></div>`
+    : `<div><h3>Todo revisado: ${van} ISRC listos para el archivo de BO</h3><p>Si tienes algún ISRC que no encontré, agrégalo abajo antes de generar.</p></div>`;
+
+  const spot = f => f[7] ? `<a href="${esc(f[7])}" target="_blank" rel="noopener">${esc(f[4])}</a> · ${esc(f[5])} · ${esc(f[6])}` : "";
+  const tarjetas = dudas.map(i => { const f = F[i], d = ISRC.decision[i];
+    return `<div class="rev${d === true ? " si" : d === false ? " no" : ""}">
+      <div class="rt"><b>${esc(f[1])}</b> <span class="campo">${esc(f[0])}</span><br>
+        <small>En Spotify: ${spot(f)}<br>ISRC ${esc(f[3])} · Motivo: ${esc(f[9])}</small></div>
+      <div class="rb"><button class="btn${d === true ? " primary" : ""}" onclick="decidirIsrc(${i}, true)">Sí, es esta obra</button>
+        <button class="btn${d === false ? " primary" : ""}" onclick="decidirIsrc(${i}, false)">No es</button></div></div>`; }).join("");
+
+  const obras = obrasIsrc(), conManual = new Set(ISRC.manuales.map(m => m.codigo + "\u0001" + m.titulo));
+  const sinObras = sin.map(i => F[i]);
+  const faltan = sinObras.map((f, k) => `<tr><td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td>
+      <td><input class="mIsrc" data-k="${k}" maxlength="15" placeholder="Pega el ISRC si lo tienes" style="width:190px" ${conManual.has(f[0] + "\u0001" + f[1]) ? "disabled placeholder='Ya agregado'" : ""}></td>
+      <td><button class="btn" onclick="agregarIsrcFila(${k})">Agregar</button></td></tr>`).join("");
+  ISRC._sin = sinObras;
+
+  const manuales = ISRC.manuales.map((m, k) => `<tr><td class="campo">${esc(m.codigo)}</td><td>${esc(m.titulo)}</td><td class="campo">${esc(m.isrc)}</td>
+      <td>${esc(m.interprete)}</td><td><button class="btn" onclick="ISRC.manuales.splice(${k},1); repintarIsrc()">Quitar</button></td></tr>`).join("");
+
+  const tabla = listas.map(i => { const f = F[i];
+    return `<tr><td><input type="checkbox" ${ISRC.quitar.has(i) ? "" : "checked"} onchange="this.checked ? ISRC.quitar.delete(${i}) : ISRC.quitar.add(${i}); repintarIsrc()" aria-label="Incluir en el archivo"></td>
+      <td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td><td class="campo">${esc(f[3])}</td><td>${spot(f)}</td><td>${esc(f[9])}</td></tr>`; }).join("");
+
+  $("#isrcTabla").innerHTML =
+    (dudas.length ? `<div class="bloque"><h3>1. ${dudas.length === 1 ? "Revisa esta coincidencia" : "Revisa estas " + dudas.length + " coincidencias"}</h3><p class="ayuda">Son parecidas a la obra pero no idénticas. Abre el enlace, escucha y decide.</p>${tarjetas}</div>` : "")
+  + `<div class="bloque"><h3>${dudas.length ? "2" : "1"}. Obras sin ISRC (${sinObras.length})</h3>
+      <p class="ayuda">No encontré una grabación de ese intérprete en Spotify. Si conoces el ISRC, pégalo; si la obra solo está en YouTube, déjala así.</p>
+      ${faltan ? `<div class="scroll"><table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th></th></tr></thead><tbody>${faltan}</tbody></table></div>` : `<p class="ayuda">Todas las obras tienen al menos un ISRC.</p>`}
+      <details style="margin-top:10px"><summary>Agregar un ISRC a otra obra</summary>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+          <select id="mObra">${obras.map((o, k) => `<option value="${k}">${esc(o.codigo)} · ${esc(o.titulo)}</option>`).join("")}</select>
+          <input id="mNuevo" maxlength="15" placeholder="ISRC" style="width:160px">
+          <input id="mInt" maxlength="100" placeholder="Intérprete de esa grabación" style="width:240px">
+          <button class="btn" onclick="agregarIsrcLibre()">Agregar</button></div></details>
+      ${manuales ? `<h4 style="margin:14px 0 6px">Agregados a mano (${ISRC.manuales.length})</h4><div class="scroll"><table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th>Intérprete</th><th></th></tr></thead><tbody>${manuales}</tbody></table></div>` : ""}</div>`
+  + `<div class="bloque"><details><summary><b>${dudas.length ? "3" : "2"}. Coincidencias exactas (${listas.length})</b> · ya van en el archivo; ábrelas solo si quieres quitar alguna</summary>
+      <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Va</th><th>Código</th><th>Obra</th><th>ISRC</th><th>En Spotify</th><th>Nota</th></tr></thead><tbody>${tabla}</tbody></table></div></details></div>`;
+
+  if (!$("#isrcDesc").dataset.hecho)
+    $("#isrcDesc").innerHTML = `<button class="btn primary" onclick="generarIsrcBO()">Generar archivo para BO (.mdb)</button> <a class="btn" href="/api/descargar/${ISRC.job}/${encodeURIComponent(ISRC.archivo)}">Descargar Excel con todo lo encontrado</a> <button class="btn" onclick="fetch('/api/abrir/${ISRC.job}',{method:'POST'})">Abrir carpeta</button><div id="isrcBO" style="margin-top:10px;font-size:13.5px;color:var(--ink-2)"></div>`;
+  $("#isrcDesc").dataset.hecho = "1";
+}
+
+function decidirIsrc(i, si){ ISRC.decision[i] = si; repintarIsrc(); }
+
+function agregarManual(obra, valor, interprete){
+  const isrc = limpiaIsrc(valor);
+  if (!isrcValido(isrc)) return toast("Ese ISRC no es válido: son 12 caracteres, por ejemplo COF012500595");
+  if (ISRC.filas.some(f => f[0] === obra.codigo && f[1] === obra.titulo && f[3] === isrc) ||
+      ISRC.manuales.some(m => m.codigo === obra.codigo && m.titulo === obra.titulo && m.isrc === isrc))
+    return toast("Ese ISRC ya está en esa obra");
+  ISRC.manuales.push({codigo: obra.codigo, titulo: obra.titulo, isrc, interprete: (interprete || obra.interprete || "").trim()});
+  repintarIsrc();
+}
+function agregarIsrcFila(k){ const f = ISRC._sin[k], inp = document.querySelector(`.mIsrc[data-k="${k}"]`); agregarManual({codigo: f[0], titulo: f[1], interprete: f[2]}, inp.value, ""); }
+function agregarIsrcLibre(){ agregarManual(obrasIsrc()[+$("#mObra").value], $("#mNuevo").value, $("#mInt").value); }
+
+async function generarIsrcBO(){
+  const F = ISRC.filas, caja = $("#isrcBO");
+  const pend = F.filter((f, i) => f[8] === "Por confirmar" && !(i in ISRC.decision)).length;
+  if (pend) { $("#isrcTabla").scrollIntoView({behavior:"smooth"}); return toast(`Primero decide ${pend === 1 ? "la coincidencia que falta" : "las " + pend + " coincidencias que faltan"}`); }
+  const filas = F.map((f, i) => i).filter(i => F[i][3] && (F[i][8] === "Asociado" ? !ISRC.quitar.has(i) : ISRC.decision[i] === true));
+  if (!filas.length && !ISRC.manuales.length) return toast("No hay ningún ISRC para el archivo");
   caja.textContent = "Generando…";
   try{
-    const d = await (await fetch("/api/isrc/bo", {method:"POST", body:JSON.stringify({job, filas})})).json();
+    const d = await (await fetch("/api/isrc/bo", {method:"POST", body:JSON.stringify({job: ISRC.job, filas, manuales: ISRC.manuales})})).json();
     if (d.error) throw new Error(d.error);
-    const link = x => `<a class="btn${x.nombre.endsWith(".mdb")?" primary":""}" href="/api/descargar/${job}/${encodeURIComponent(x.nombre)}">Descargar ${esc(x.nombre.split(".").pop().toUpperCase())}</a>`;
-    caja.innerHTML = `<b>${d.registros} ISRC listos para BO.</b> ${d.descargas.map(link).join(" ")}`
-      + (d.plantilla_oficial ? "" : `<br>Sin plantilla oficial: creé la tabla ISRC con la misma estructura del ejemplo de BO.`)
+    const link = x => `<a class="btn${x.nombre.endsWith(".mdb")?" primary":""}" href="/api/descargar/${ISRC.job}/${encodeURIComponent(x.nombre)}">Descargar ${esc(x.nombre.split(".").pop().toUpperCase())}</a>`;
+    caja.innerHTML = `<b>Archivo listo: ${d.registros} ISRC de ${d.obras} obras.</b> ${d.descargas.map(link).join(" ")}`
       + (d.mdb_error ? `<br><span style="color:var(--err)">No pude crear el Access: ${esc(d.mdb_error)}</span>` : "")
       + d.avisos.map(a => `<br><span style="color:var(--warn)">${esc(a)}</span>`).join("");
   }catch(err){ caja.textContent = ""; toast(err.message || "No se pudo generar"); }

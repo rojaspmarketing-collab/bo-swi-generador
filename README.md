@@ -118,6 +118,8 @@ ejemplo oficial de BO (*BO - ISRC - SAMPLE - VER 1.4*):
 | `ISRC_Share` | `100.00`. |
 | `Notes` | Vacío. |
 
-Solo van las filas marcadas en la columna **BO**: las *Asociado* vienen marcadas y las *Por confirmar* no.
+Antes de generar, la pantalla pide revisar: (1) cada coincidencia *Por confirmar* con **Sí, es esta obra** / **No es**,
+(2) las obras sin ISRC, donde se puede pegar un ISRC a mano, y (3) las coincidencias exactas, que ya van incluidas.
+El archivo no se genera mientras quede alguna coincidencia sin decidir, y un ISRC manual mal escrito se rechaza.
 Si guardas el ejemplo oficial como `plantillas/ISRC_oficial.mdb`, el programa copia ese archivo, le borra
 las filas de ejemplo y pone las tuyas, así la estructura queda idéntica a la de BO.

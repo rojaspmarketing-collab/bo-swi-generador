@@ -148,6 +148,16 @@ class TestArchivoBO(unittest.TestCase):
         regs, _ = isrc.registros_bo(self.FILAS, {}, [0, 2, 3])
         self.assertEqual([r["ISRC"] for r in regs], ["ESA012173678", "COAF42391122"])
 
+    def test_isrc_manual_se_limpia_y_se_valida(self):
+        self.assertEqual(isrc.limpiar_isrc("co-f01-25-00595 "), "COF012500595")
+        for malo in ("", "COF0125005", "12F012500595", "COF01250059X"):
+            with self.assertRaises(ValueError):
+                isrc.limpiar_isrc(malo)
+        m = isrc.filas_manuales([{"codigo": "DF2", "titulo": "El Trofeo", "isrc": "cof012600999", "interprete": "Otro"}])
+        regs, _ = isrc.registros_bo(self.FILAS + m, {}, [0, len(self.FILAS)])
+        self.assertEqual([(r["Songcode"], r["ISRC"], r["ReleasePerformer"]) for r in regs],
+                         [("DF1", "ESA012173678", "GIBLACK"), ("DF2", "COF012600999", "OTRO")])
+
     def test_csv_con_las_columnas_del_ejemplo(self):
         from swi.escritores import generar_csv_isrc, ISRC_FIELDS
         regs, _ = isrc.registros_bo(self.FILAS, {})
@@ -184,6 +194,11 @@ class TestServidor(unittest.TestCase):
             self.assertIn("obras - ISRC.xlsx", app.TRABAJOS[d["job"]]["archivos"])
             r = app.generar_isrc_bo({"job": d["job"]})
             self.assertEqual(r["registros"], 2)
+            r = app.generar_isrc_bo({"job": d["job"], "filas": [0],
+                                     "manuales": [{"codigo": "DF2", "titulo": "El Trofeo", "isrc": "COF012600999"}]})
+            self.assertEqual((r["registros"], r["obras"]), (2, 2))
+            with self.assertRaises(ValueError):
+                app.generar_isrc_bo({"job": d["job"], "filas": [0], "manuales": [{"titulo": "X", "isrc": "malo"}]})
             self.assertIn("obras - ISRC BO.csv", app.TRABAJOS[d["job"]]["archivos"])
         finally:
             isrc.leer_credenciales, isrc.Spotify = viejo
