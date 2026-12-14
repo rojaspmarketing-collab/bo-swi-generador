@@ -119,13 +119,16 @@ def clasificar(obra, interprete, pista):
 def leer_credenciales():
     """(client_id, client_secret) desde el entorno o desde .env; (None, None) si faltan."""
     valores = {}
-    ruta = os.path.join(BASE_DIR, ".env")
-    if os.path.exists(ruta):
-        with open(ruta, encoding="utf-8-sig") as fh:
+    # .env.txt: asi lo guarda el Bloc de notas de Windows cuando las extensiones estan ocultas
+    for nombre in (".env", ".env.txt"):
+        ruta = os.path.join(BASE_DIR, nombre)
+        if not os.path.exists(ruta):
+            continue
+        with open(ruta, encoding="utf-8-sig", errors="replace") as fh:
             for linea in fh:
                 if "=" in linea and not linea.lstrip().startswith("#"):
                     k, v = linea.strip().split("=", 1)
-                    valores[k.strip()] = v.strip().strip('"').strip("'")
+                    valores.setdefault(k.strip(), v.strip().strip('"').strip("'"))
     cid = os.environ.get("SPOTIFY_CLIENT_ID") or valores.get("SPOTIFY_CLIENT_ID")
     sec = os.environ.get("SPOTIFY_CLIENT_SECRET") or valores.get("SPOTIFY_CLIENT_SECRET")
     return (cid, sec) if cid and sec else (None, None)

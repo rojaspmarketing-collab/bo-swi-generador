@@ -2,6 +2,7 @@
 salida/
 config.json
 .env
+.env.txt
 datos.json
 datos.json.tmp
 plantillas/*.mdb
