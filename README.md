@@ -29,7 +29,8 @@ Los resultados también quedan guardados en la carpeta `salida/`.
 
 - Separador `;` o `,`, porcentajes con `%` o con coma decimal, y porcentajes en formato % de Excel.
 - Sociedades escritas por nombre (`SAYCO`) o como `84 - SAYCO`, que pasan a `84`.
-- Territorios escritos por nombre (`COLOMBIA`), que pasan a `CO`.
+- **Territorio siempre Colombia.** `ORI_TERRITORY_CODE` y `ADM_TERRITORY_CODE` salen siempre en `CO`, aunque el
+  Excel diga `2WL` u otro país: documentar otros territorios abriría contra-reclamos. Los campos están bloqueados en pantalla.
 - Obras cuyos autores no suman 100 %: agrega `WRITER UNKNOWN` / `PUBLISHER UNKNOWN` con el resto
   (se puede apagar).
 - Al `PUBLISHER UNKNOWN` le pone el mismo territorio que a los demás editores y le borra los datos de editor local.

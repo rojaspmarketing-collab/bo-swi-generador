@@ -22,11 +22,11 @@ AYUDA = {
     "ROLE": "Rol del autor. CA = compositor y autor.",
     "COPYRIGHT_SHARE": "% del autor sobre la obra. Solo el número (70, no 70%). La obra debe sumar 100.",
     "ORI_PUBLISHER_NAME": "Editor original. Si no se conoce: PUBLISHER UNKNOWN",
-    "ORI_TERRITORY_CODE": "Territorio del editor original. Ej: 2WL - WORLD o CO - COLOMBIA",
+    "ORI_TERRITORY_CODE": "Siempre CO - COLOMBIA. El programa lo corrige si pones otro",
     "ADM_PUBLISHER_NAME": "Editor local que administra (tú). Vacío si el editor original es PUBLISHER UNKNOWN.",
     "ADM_PR_COLLECT": "% de ejecución que cobra el editor local (0 a 100).",
     "ADM_MR_COLLECT": "% mecánico que cobra el editor local (0 a 100).",
-    "ADM_TERRITORY_CODE": "UN solo país. Ej: CO - COLOMBIA",
+    "ADM_TERRITORY_CODE": "Siempre CO - COLOMBIA",
 }
 
 COLOR_GRUPO = {
@@ -103,8 +103,7 @@ def generar_plantilla(cfg=None):
     lista(f"=Sociedades!$A$2:$A${n_soc}",
           ["WRITER_PR_SOC_CODE", "WRITER_MR_SOC_CODE", "ORI_PR_SOC_CODE", "ORI_MR_SOC_CODE",
            "ADM_PR_SOC_CODE", "ADM_MR_SOC_CODE"], "Elige la sociedad o escribe su código")
-    lista(f"=Territorios!$A$2:$A${n_ter}", ["ORI_TERRITORY_CODE"], "País o grupo (ej. 2WL - WORLD)")
-    lista(f"=Territorios!$A$2:$A${n_paises}", ["ADM_TERRITORY_CODE"], "Un solo país (ej. CO - COLOMBIA)")
+    lista('"CO - COLOMBIA"', ["ORI_TERRITORY_CODE", "ADM_TERRITORY_CODE"], "Siempre CO - COLOMBIA")
     lista(f"=Roles!$A$2:$A${len(ROLES) + 1}", ["ROLE"], "Rol del autor")
     pct = DataValidation(type="decimal", operator="between", formula1="0", formula2="100",
                          allow_blank=True, showErrorMessage=True,
@@ -117,16 +116,16 @@ def generar_plantilla(cfg=None):
     ej = ws.cell(row=2, column=1)
     ej.comment = Comment("Las filas 2-3 son un EJEMPLO. Bórralas y escribe tus obras.", "BO SWI")
     mi = (cfg.get("nombre") or "MI EDITORIAL").upper()
-    terr = cfg.get("territorio") or "CO"
+    terr = "CO"
     filas = [
         {"SONG_CODE": "EJ0001", "SONG_TITLE": "CANCION DE EJEMPLO", "PERFORMER_NAME": "ARTISTA",
          "WRITER_LAST_NAME": "PEREZ", "WRITER_FIRST_NAME": "JUAN", "ROLE": "CA - Composer/Author",
-         "COPYRIGHT_SHARE": 60, "ORI_PUBLISHER_NAME": mi, "ORI_TERRITORY_CODE": "2WL - WORLD",
+         "COPYRIGHT_SHARE": 60, "ORI_PUBLISHER_NAME": mi, "ORI_TERRITORY_CODE": "CO - COLOMBIA",
          "ADM_PUBLISHER_NAME": mi, "ADM_PR_COLLECT": 30, "ADM_MR_COLLECT": 60,
          "ADM_TERRITORY_CODE": f"{terr} - {PAISES.get(terr, '')}"},
         {"SONG_CODE": "EJ0001", "SONG_TITLE": "CANCION DE EJEMPLO", "PERFORMER_NAME": "ARTISTA",
          "WRITER_LAST_NAME": "WRITER UNKNOWN", "COPYRIGHT_SHARE": 40,
-         "ORI_PUBLISHER_NAME": "PUBLISHER UNKNOWN", "ORI_TERRITORY_CODE": "2WL - WORLD"},
+         "ORI_PUBLISHER_NAME": "PUBLISHER UNKNOWN", "ORI_TERRITORY_CODE": "CO - COLOMBIA"},
     ]
     gris = Font(italic=True, color="808080")
     for i, datos in enumerate(filas, start=2):

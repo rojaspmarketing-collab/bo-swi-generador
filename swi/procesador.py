@@ -8,7 +8,7 @@ from collections import defaultdict, OrderedDict
 from decimal import Decimal, InvalidOperation
 
 from .tablas import (FIELDS, SIZE, PCT, ADM_FIELDS, SOC_FIELDS, PUB_UNK, WRI_UNK, ROLES,
-                     SOCIEDADES, PAISES, TERRITORIOS, SOC_POR_NOMBRE, TERR_POR_NOMBRE)
+                     SOCIEDADES, PAISES, TERRITORIOS, SOC_POR_NOMBRE, TERR_POR_NOMBRE, TERRITORIO_FIJO)
 
 EJEMPLO_CODE = "EJ0001"               # filas de ejemplo que trae la plantilla
 EJEMPLO_TITULO = "CANCION DE EJEMPLO"
@@ -208,6 +208,27 @@ def aplicar_mi_editorial(res, cfg):
                     res.corr(r["_fila"], campo, f"Completado con el dato de tu editorial ({datos[clave]})")
 
 
+def fijar_territorio(res):
+    """
+    El territorio es siempre Colombia: nunca sale un archivo con 2WL ni con otro pais.
+    Se cambia aunque el Excel o el formulario traigan otra cosa, y queda anotado en Correcciones.
+    """
+    for r in res.registros:
+        ant = r["ORI_TERRITORY_CODE"]
+        if ant != TERRITORIO_FIJO:
+            r["ORI_TERRITORY_CODE"] = TERRITORIO_FIJO
+            if ant:
+                res.corr(r["_fila"], "ORI_TERRITORY_CODE",
+                         f"El territorio siempre es Colombia: {ant} → {TERRITORIO_FIJO}")
+        tiene_local = any(r[f] not in ("", None) for f in ADM_FIELDS)
+        ant = r["ADM_TERRITORY_CODE"]
+        if tiene_local and not _es_unk_pub(r) and ant != TERRITORIO_FIJO:
+            r["ADM_TERRITORY_CODE"] = TERRITORIO_FIJO
+            if ant:
+                res.corr(r["_fila"], "ADM_TERRITORY_CODE",
+                         f"El territorio siempre es Colombia: {ant} → {TERRITORIO_FIJO}")
+
+
 def corregir(res, completar_100=True):
     por_obra = OrderedDict()
     for r in res.registros:
@@ -246,7 +267,7 @@ def corregir(res, completar_100=True):
                 nuevo["WRITER_LAST_NAME"] = WRI_UNK
                 nuevo["COPYRIGHT_SHARE"] = falta
                 nuevo["ORI_PUBLISHER_NAME"] = PUB_UNK
-                nuevo["ORI_TERRITORY_CODE"] = terr
+                nuevo["ORI_TERRITORY_CODE"] = TERRITORIO_FIJO
                 nuevo["_fila"] = rs[-1]["_fila"]
                 nuevo["_nuevo"] = True
                 nuevos.append((rs[-1], nuevo))
@@ -383,6 +404,7 @@ def procesar_filas(filas, cfg=None, completar_100=True, res=None):
         res.err(None, None, "El archivo no tiene obras (solo encabezado, filas vacías o las filas de ejemplo)")
         return res
     aplicar_mi_editorial(res, cfg or {})
+    fijar_territorio(res)
     corregir(res, completar_100=completar_100)
     validar(res)
     return res

@@ -27,6 +27,36 @@ BASE = dict(SONG_TITLE="Canción Ñandú", PERFORMER_NAME="Artista", WRITER_LAST
             WRITER_FIRST_NAME="Juan", ROLE="CA", ORI_PUBLISHER_NAME="MI EDITORIAL", ORI_TERRITORY_CODE="2WL")
 
 
+class TestTerritorioFijo(unittest.TestCase):
+    """Nunca debe salir un archivo con un territorio distinto de Colombia."""
+
+    def _archivos(self, **kw):
+        res = procesar("x.csv", csv_bytes(
+            fila(SONG_CODE="T1", COPYRIGHT_SHARE="60", ADM_PUBLISHER_NAME="MI EDITORIAL",
+                 ADM_PR_COLLECT="30", ADM_MR_COLLECT="60", **{**BASE, **kw})))
+        self.assertEqual(res.errores, [], res.errores)
+        return res
+
+    def test_cualquier_territorio_termina_en_colombia(self):
+        for ori, adm in (("2WL", "2WL"), ("US", "MX"), ("WORLD", "ARGENTINA"), ("", ""), ("CO", "CO")):
+            res = self._archivos(ORI_TERRITORY_CODE=ori, ADM_TERRITORY_CODE=adm)
+            self.assertEqual({r["ORI_TERRITORY_CODE"] for r in res.registros}, {"CO"}, (ori, adm))
+            self.assertEqual({r["ADM_TERRITORY_CODE"] for r in res.registros}, {"CO", ""}, (ori, adm))
+            lineas = generar_csv(res.registros).decode("utf-8-sig").split("\r\n")[1:]
+            i, j = FIELDS.index("ORI_TERRITORY_CODE"), FIELDS.index("ADM_TERRITORY_CODE")
+            for l in lineas:
+                c = l.split(",")
+                self.assertEqual(c[i], "CO")
+                self.assertIn(c[j], ("CO", ""))
+            for l in generar_txt(res.registros).decode("cp1252").split("\r\n"):
+                self.assertEqual(l[857:860].strip(), "CO")
+                self.assertIn(l[1010:1013].strip(), ("CO", ""))
+
+    def test_el_cambio_queda_anotado(self):
+        res = self._archivos(ORI_TERRITORY_CODE="2WL", ADM_TERRITORY_CODE="CO")
+        self.assertTrue(any("2WL → CO" in c["msg"] for c in res.correcciones))
+
+
 class TestProcesador(unittest.TestCase):
     def test_archivo_como_el_original_con_problemas(self):
         """Punto y coma, % y PUBLISHER UNKNOWN en el territorio: se corrige solo."""
@@ -50,7 +80,8 @@ class TestProcesador(unittest.TestCase):
         self.assertEqual(nuevo["WRITER_LAST_NAME"], WRI_UNK)
         self.assertEqual(nuevo["ORI_PUBLISHER_NAME"], PUB_UNK)
         self.assertEqual(nuevo["COPYRIGHT_SHARE"], Decimal("70.00"))
-        self.assertEqual(nuevo["ORI_TERRITORY_CODE"], "2WL")
+        self.assertEqual(nuevo["ORI_TERRITORY_CODE"], "CO")      # siempre Colombia, aunque el Excel diga 2WL
+        self.assertEqual(res.registros[0]["ORI_TERRITORY_CODE"], "CO")
 
     def test_sin_completar_da_error(self):
         res = procesar("x.csv", csv_bytes(fila(SONG_CODE="X3", COPYRIGHT_SHARE="50", **BASE)),
@@ -79,7 +110,8 @@ class TestProcesador(unittest.TestCase):
         campos = {e["campo"] for e in res.errores}
         self.assertIn("WRITER_PR_SOC_CODE", campos)     # sociedad inexistente
         self.assertIn("ADM_MR_COLLECT", campos)         # falta collect
-        self.assertIn("ADM_TERRITORY_CODE", campos)     # grupo en vez de pais
+        self.assertNotIn("ADM_TERRITORY_CODE", campos)  # 2WL se corrige a CO, no es error
+        self.assertTrue(all(r["ADM_TERRITORY_CODE"] in ("CO", "") for r in res.registros))
 
     def test_mi_editorial(self):
         cfg = {"nombre": "MI EDITORIAL", "cae": "00123456789", "pr_soc": "84", "territorio": "CO"}
@@ -208,7 +240,7 @@ class TestPlantilla(unittest.TestCase):
         self.assertEqual(res.errores, [], res.errores)
         self.assertEqual(len(res.registros), 2)
         self.assertEqual(res.registros[0]["ROLE"], "CA")
-        self.assertEqual(res.registros[0]["ORI_TERRITORY_CODE"], "2WL")
+        self.assertEqual(res.registros[0]["ORI_TERRITORY_CODE"], "CO")
 
 
 class TestFormulario(unittest.TestCase):

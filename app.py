@@ -27,6 +27,7 @@ from swi.escritores import generar_csv, generar_txt, generar_mdb, generar_csv_is
 from swi.plantilla import generar_plantilla
 from swi import isrc
 from swi.procesador import leer_archivo
+from swi.tablas import TERRITORIO_FIJO
 from swi.tablas import SOCIEDADES, PAISES, GRUPOS, ROLES, WRI_UNK, FIELDS
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -46,13 +47,16 @@ TRABAJOS = {}
 def leer_config():
     try:
         with open(CONFIG, encoding="utf-8") as fh:
-            return json.load(fh)
+            cfg = json.load(fh)
+        cfg["territorio"] = TERRITORIO_FIJO     # siempre Colombia, aunque el archivo guardado diga otra cosa
+        return cfg
     except Exception:
         return {"nombre": "", "cae": "", "pr_soc": "", "mr_soc": "", "territorio": "CO", "completar_100": True}
 
 
 def guardar_config(cfg):
     limpio = {k: str(cfg.get(k, "") or "").strip() for k in ("nombre", "cae", "pr_soc", "mr_soc", "territorio")}
+    limpio["territorio"] = TERRITORIO_FIJO       # siempre Colombia
     limpio["completar_100"] = bool(cfg.get("completar_100", True))
     with open(CONFIG, "w", encoding="utf-8") as fh:
         json.dump(limpio, fh, ensure_ascii=False, indent=2)

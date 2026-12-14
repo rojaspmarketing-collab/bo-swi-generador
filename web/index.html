@@ -285,7 +285,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
     <label class="fld"><span>Nombre del editor (tal como lo escribes en el Excel)</span><input id="fNombre" placeholder="EDIMUSICA"></label>
     <div class="grid2">
       <label class="fld"><span>CAE / IPI del editor</span><input id="fCae" placeholder="00000000000"></label>
-      <label class="fld"><span>País local (editor administrador)</span><input id="fTerr" list="dlPaises" placeholder="CO"></label>
+      <label class="fld"><span>País local (editor administrador)</span><input id="fTerr" value="CO" readonly title="Siempre Colombia"></label>
       <label class="fld"><span>Sociedad PR (ejecución)</span><input id="fPr" list="dlSoc" placeholder="84 - SAYCO"></label>
       <label class="fld"><span>Sociedad MR (mecánicos)</span><input id="fMr" list="dlSoc" placeholder="opcional"></label>
     </div>
@@ -326,7 +326,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
     <p class="hint">Editorial original de la obra. Se guarda en este computador.</p>
     <div class="grid2">
       <label class="fld"><span>Nombre de la editorial *</span><input id="eNom" maxlength="100"></label>
-      <label class="fld"><span>Territorio del contrato *</span><input id="eTerr" list="dlTerr" placeholder="2WL = mundo"></label>
+      <label class="fld"><span>Territorio</span><input id="eTerr" value="CO" readonly title="Siempre Colombia: el programa no deja documentar otros territorios"></label>
       <label class="fld"><span>CAE / IPI</span><input id="eCae" maxlength="20"></label>
       <label class="fld"><span>Código interno</span><input id="eCod" maxlength="14" placeholder="opcional"></label>
       <label class="fld"><span>Sociedad PR</span><input id="ePr" list="dlSoc" placeholder="84 - SAYCO"></label>
@@ -337,7 +337,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
       <div id="eAdmBox">
         <div class="grid2">
           <label class="fld"><span>Nombre del editor local *</span><input id="eANom" maxlength="100" placeholder="igual a la editorial si es la misma"></label>
-          <label class="fld"><span>País donde cobra *</span><input id="eATerr" list="dlPaises" placeholder="CO"></label>
+          <label class="fld"><span>País donde cobra *</span><input id="eATerr" value="CO" readonly title="Siempre Colombia"></label>
           <label class="fld"><span>CAE / IPI del editor local</span><input id="eACae" maxlength="20"></label>
           <label class="fld"><span>Código interno</span><input id="eACod" maxlength="14" placeholder="opcional"></label>
           <label class="fld"><span>Sociedad PR</span><input id="eAPr" list="dlSoc" placeholder="84 - SAYCO"></label>
@@ -496,9 +496,9 @@ function abrirEd(id, linea){
   const e = edit(id) || {};
   EDIT = {tipo:"editoriales", id: e.id || null, linea: linea ?? null};
   $("#dEdT").textContent = e.id ? "Editar editorial" : "Nueva editorial";
-  $("#eNom").value = e.nombre||""; $("#eTerr").value = e.territorio || "2WL"; $("#eCae").value = e.cae||""; $("#eCod").value = e.codigo||"";
+  $("#eNom").value = e.nombre||""; $("#eTerr").value = "CO"; $("#eCae").value = e.cae||""; $("#eCod").value = e.codigo||"";
   $("#ePr").value = socTxt(e.pr); $("#eMr").value = socTxt(e.mr); $("#eAdm").checked = !!e.adm;
-  $("#eANom").value = e.anombre||""; $("#eATerr").value = e.aterr || CFG.territorio || "CO"; $("#eACae").value = e.acae||""; $("#eACod").value = e.acodigo||"";
+  $("#eANom").value = e.anombre||""; $("#eATerr").value = "CO"; $("#eACae").value = e.acae||""; $("#eACod").value = e.acodigo||"";
   $("#eAPr").value = socTxt(e.apr); $("#eAMr").value = socTxt(e.amr); $("#ePpr").value = e.ppr ?? "50"; $("#ePmr").value = e.pmr ?? "100";
   $("#eDel").style.display = e.id ? "" : "none";
   verAdm(); pintarLineas(); dEd.showModal(); $("#eNom").focus();
@@ -506,7 +506,7 @@ function abrirEd(id, linea){
 function guardarEd(){
   const adm = $("#eAdm").checked;
   const socs = ["#ePr","#eMr","#eAPr","#eAMr"].map(s => codSoc($(s).value));
-  const terr = codTerr($("#eTerr").value), aterr = codTerr($("#eATerr").value, true);
+  const terr = "CO", aterr = "CO";   // siempre Colombia
   if (!$("#eNom").value.trim()) return toast("Escribe el nombre de la editorial");
   if (!terr) return toast("Territorio del contrato no válido (ej. 2WL, CO)");
   if (socs.includes(null)) return toast("Sociedad no válida: elígela de la lista");
@@ -576,10 +576,10 @@ function filasLote(){
         WRITER_CODE:a.codigo, WRITER_LAST_NAME:a.apellido, WRITER_FIRST_NAME:a.nombre, WRITER_PSEUDONYM:a.seud, WRITER_CAE:a.cae,
         WRITER_PR_SOC_CODE:a.pr, WRITER_MR_SOC_CODE:a.mr, ROLE:l.rol, COPYRIGHT_SHARE:l.pct};
       if (e){
-        Object.assign(f, {ORI_PUBLISHER_CODE:e.codigo, ORI_PUBLISHER_NAME:e.nombre, ORI_PUBLISHER_CAE:e.cae, ORI_PR_SOC_CODE:e.pr, ORI_MR_SOC_CODE:e.mr, ORI_TERRITORY_CODE:e.territorio});
+        Object.assign(f, {ORI_PUBLISHER_CODE:e.codigo, ORI_PUBLISHER_NAME:e.nombre, ORI_PUBLISHER_CAE:e.cae, ORI_PR_SOC_CODE:e.pr, ORI_MR_SOC_CODE:e.mr, ORI_TERRITORY_CODE:"CO"});
         if (e.adm) Object.assign(f, {ADM_PUBLISHER_CODE:e.acodigo, ADM_PUBLISHER_NAME:e.anombre, ADM_PUBLISHER_CAE:e.acae, ADM_PR_SOC_CODE:e.apr,
-          ADM_PR_COLLECT: l.pr === "" ? "0" : l.pr, ADM_MR_SOC_CODE:e.amr, ADM_MR_COLLECT: l.mr === "" ? "0" : l.mr, ADM_TERRITORY_CODE:e.aterr});
-      } else Object.assign(f, {ORI_PUBLISHER_NAME:"PUBLISHER UNKNOWN", ORI_TERRITORY_CODE: conocida ? conocida.territorio : "2WL"});
+          ADM_PR_COLLECT: l.pr === "" ? "0" : l.pr, ADM_MR_SOC_CODE:e.amr, ADM_MR_COLLECT: l.mr === "" ? "0" : l.mr, ADM_TERRITORY_CODE:"CO"});
+      } else Object.assign(f, {ORI_PUBLISHER_NAME:"PUBLISHER UNKNOWN", ORI_TERRITORY_CODE: "CO"});
       filas.push(f);
     });
   });
@@ -773,13 +773,13 @@ function bajarPlantilla(){ location.href = "/api/plantilla"; }
 const cfg = $("#cfg"), buscar = $("#buscar");
 function socTxt(c){ const s = TABLAS && TABLAS.sociedades.find(x=>x.codigo===String(c)); return s ? `${s.codigo} - ${s.nombre}` : (c||""); }
 function abrirConfig(){
-  $("#fNombre").value = CFG.nombre||""; $("#fCae").value = CFG.cae||""; $("#fTerr").value = CFG.territorio||"CO";
+  $("#fNombre").value = CFG.nombre||""; $("#fCae").value = CFG.cae||""; $("#fTerr").value = "CO";
   $("#fPr").value = socTxt(CFG.pr_soc); $("#fMr").value = socTxt(CFG.mr_soc);
   cfg.showModal();
 }
 async function guardarConfig(){
   const cod = v => (v.match(/^\s*(\d+)/)||[])[1] || v.trim();
-  const terr = $("#fTerr").value.trim().toUpperCase().split(/[\s-]/)[0];
+  const terr = "CO";   // siempre Colombia
   if (terr && !TABLAS.territorios.some(t=>t.tipo==="País" && t.codigo===terr)) { toast("El país local debe ser un código de país válido (ej. CO)"); return; }
   for (const id of ["#fPr","#fMr"]) { const c = cod($(id).value); if (c && !TABLAS.sociedades.some(s=>s.codigo===c)) { toast("Sociedad no válida: " + $(id).value); return; } }
   CFG = await (await fetch("/api/config",{method:"POST", body:JSON.stringify({
