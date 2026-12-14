@@ -42,13 +42,13 @@ header .sp{flex:1}
 .step p{margin:0;font-size:13.5px;color:var(--ink-2)}
 .step p strong{color:var(--ink);display:block;font-size:14px}
 .step a{color:var(--brand);cursor:pointer;font-weight:600;text-decoration:none}
-#drop{padding:46px 20px;text-align:center;border:2px dashed var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;transition:.15s;position:relative}
-#drop:hover,#drop.over{border-color:var(--brand);background:var(--brand-soft)}
+#drop,.dropx{padding:46px 20px;text-align:center;border:2px dashed var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;transition:.15s;position:relative}
+#drop:hover,#drop.over,.dropx:hover,.dropx.over{border-color:var(--brand);background:var(--brand-soft)}
 #drop .ico{width:56px;height:56px;margin:0 auto 10px;border-radius:16px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center}
 #drop.over .ico{background:var(--panel)}
-#drop h2{margin:0 0 4px;font-size:20px}
-#drop p{margin:0;color:var(--ink-2)}
-#drop .fmt{margin-top:10px;font-size:12.5px;color:var(--ink-3)}
+#drop h2,.dropx h2{margin:0 0 4px;font-size:20px}
+#drop p,.dropx p{margin:0;color:var(--ink-2)}
+#drop .fmt,.dropx .fmt{margin-top:10px;font-size:12.5px;color:var(--ink-3)}
 .opts{display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin:12px 4px 0;color:var(--ink-2);font-size:13.5px}
 .switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
 .switch input{display:none}
@@ -121,10 +121,21 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:.2s;pointer-events:none;font-size:14px}
 .toast.on{opacity:1;transform:translateX(-50%)}
 footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
-.modos{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.modos{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:16px}
 .modo{text-align:left;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);cursor:pointer;font-weight:600;font-size:15.5px}
 .modo small{display:block;font-weight:400;color:var(--ink-2);font-size:13px;margin-top:2px}
 .modo.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+.bloque{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;margin-bottom:14px}
+.pasos{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.pasos span{padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel);color:var(--ink-2);font-size:13.5px}
+.pasos span.on{border-color:var(--brand);color:var(--ink);font-weight:600;box-shadow:0 0 0 2px var(--brand-soft)}
+.pasos span.ok{color:var(--ok);border-color:var(--ok)}
+.hist{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-top:8px;background:var(--panel)}
+.bloque h3{margin:0 0 2px;font-size:16.5px} .bloque summary{cursor:pointer}
+.ayuda{margin:0 0 10px;color:var(--ink-2);font-size:13.5px}
+.rev{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:10px;margin-top:8px}
+.rev.si{border-color:var(--ok);background:var(--ok-soft)} .rev.no{opacity:.6}
+.rev .rb{display:flex;gap:8px;flex:none}
 .sec{padding:18px 20px;margin-bottom:14px}
 .sh{display:flex;gap:12px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
 .sh>b{display:grid;place-items:center;min-width:28px;height:28px;border-radius:50%;background:var(--brand-soft);color:var(--brand);font-size:13.5px}
@@ -181,8 +192,9 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
   </header>
 
   <div class="modos">
-    <button class="modo on" data-m="form">Documentar obras<small>Formulario: llenas autores y editorial una vez y solo cambias la obra</small></button>
-    <button class="modo" data-m="masivo">Carga masiva<small>Subir un Excel con muchas obras ya listas</small></button>
+    <button class="modo on" data-m="form">Documentar obras una por una<small>Formulario: eliges autores y editorial una vez y solo cambias la obra. Genera el archivo de obras para BO</small></button>
+    <button class="modo" data-m="masivo">Documentar obras desde un Excel<small>Subes un Excel con muchas obras ya listas. Genera el archivo de obras para BO</small></button>
+    <button class="modo" data-m="isrc">Asociar ISRC a las obras<small>Busca los ISRC en Spotify, los revisas y genera el archivo de ISRC para BO</small></button>
   </div>
 
   <div id="mForm">
@@ -230,6 +242,37 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
     <label class="switch"><input type="checkbox" id="c100" checked><i></i>Completar con WRITER UNKNOWN cuando los autores no sumen 100%</label>
   </div>
 
+  <div id="mIsrc" style="display:none">
+    <div id="isrcFalta" class="banner" style="display:none"></div>
+    <div class="pasos" id="isrcPasos">
+      <span data-p="1">1 · Subir el archivo de obras</span><span data-p="2">2 · Revisar los ISRC encontrados</span><span data-p="3">3 · Generar el archivo de ISRC para BO</span>
+    </div>
+    <div id="dropI" class="dropx" tabindex="0">
+      <h2>Arrastra aquí el archivo de obras para buscar sus ISRC</h2>
+      <p>o haz clic para elegirlo</p>
+      <div class="fmt">El SWI de BO (.csv, .xlsx) o cualquier Excel con columnas de artista y obra. Se envía a Spotify solo el artista y el título.</div>
+      <input type="file" id="fileI" accept=".xlsx,.xlsm,.xls,.csv,.txt" hidden>
+    </div>
+    <div id="isrcBusy" class="card" style="display:none;margin-top:18px;padding:28px;text-align:center;color:var(--ink-2)">
+      <div class="spin"></div><div id="isrcTxt">Buscando…</div>
+      <progress id="isrcBar" value="0" max="1" style="width:min(420px,90%);margin-top:12px"></progress>
+    </div>
+    <div id="isrcHist"></div>
+    <section id="isrcRes" style="display:none;margin-top:18px">
+      <div id="isrcCual" class="ayuda" style="margin-bottom:8px"></div>
+      <div id="isrcBanner" class="banner"></div>
+      <div class="stats">
+        <div class="card stat"><span>Obras</span><strong id="iObras">0</strong></div>
+        <div class="card stat"><span>ISRC</span><strong id="iIsrc">0</strong></div>
+        <div class="card stat c"><span>Asociadas</span><strong id="iOk">0</strong></div>
+        <div class="card stat w"><span>Por confirmar</span><strong id="iRev">0</strong></div>
+        <div class="card stat e"><span>No encontradas</span><strong id="iNo">0</strong></div>
+      </div>
+      <div id="isrcDesc" style="margin:14px 0"></div>
+      <div id="isrcTabla"></div>
+    </section>
+  </div>
+
   <div id="busy" class="card" style="margin-top:18px"><div class="spin"></div>Revisando y generando archivos…</div>
 
   <section id="res">
@@ -258,7 +301,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
     <label class="fld"><span>Nombre del editor (tal como lo escribes en el Excel)</span><input id="fNombre" placeholder="EDIMUSICA"></label>
     <div class="grid2">
       <label class="fld"><span>CAE / IPI del editor</span><input id="fCae" placeholder="00000000000"></label>
-      <label class="fld"><span>País local (editor administrador)</span><input id="fTerr" list="dlPaises" placeholder="CO"></label>
+      <label class="fld"><span>País local (editor administrador)</span><input id="fTerr" value="CO" readonly title="Siempre Colombia"></label>
       <label class="fld"><span>Sociedad PR (ejecución)</span><input id="fPr" list="dlSoc" placeholder="84 - SAYCO"></label>
       <label class="fld"><span>Sociedad MR (mecánicos)</span><input id="fMr" list="dlSoc" placeholder="opcional"></label>
     </div>
@@ -299,7 +342,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
     <p class="hint">Editorial original de la obra. Se guarda en este computador.</p>
     <div class="grid2">
       <label class="fld"><span>Nombre de la editorial *</span><input id="eNom" maxlength="100"></label>
-      <label class="fld"><span>Territorio del contrato *</span><input id="eTerr" list="dlTerr" placeholder="2WL = mundo"></label>
+      <label class="fld"><span>Territorio</span><input id="eTerr" value="CO" readonly title="Siempre Colombia: el programa no deja documentar otros territorios"></label>
       <label class="fld"><span>CAE / IPI</span><input id="eCae" maxlength="20"></label>
       <label class="fld"><span>Código interno</span><input id="eCod" maxlength="14" placeholder="opcional"></label>
       <label class="fld"><span>Sociedad PR</span><input id="ePr" list="dlSoc" placeholder="84 - SAYCO"></label>
@@ -310,7 +353,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
       <div id="eAdmBox">
         <div class="grid2">
           <label class="fld"><span>Nombre del editor local *</span><input id="eANom" maxlength="100" placeholder="igual a la editorial si es la misma"></label>
-          <label class="fld"><span>País donde cobra *</span><input id="eATerr" list="dlPaises" placeholder="CO"></label>
+          <label class="fld"><span>País donde cobra *</span><input id="eATerr" value="CO" readonly title="Siempre Colombia"></label>
           <label class="fld"><span>CAE / IPI del editor local</span><input id="eACae" maxlength="20"></label>
           <label class="fld"><span>Código interno</span><input id="eACod" maxlength="14" placeholder="opcional"></label>
           <label class="fld"><span>Sociedad PR</span><input id="eAPr" list="dlSoc" placeholder="84 - SAYCO"></label>
@@ -358,10 +401,13 @@ async function init(){
 // ---------- modos
 let MODO = "form";
 function ponerModo(m){
-  MODO = m === "masivo" ? "masivo" : "form";
+  MODO = ["masivo","isrc"].includes(m) ? m : "form";
   document.querySelectorAll(".modo").forEach(b => b.classList.toggle("on", b.dataset.m === MODO));
   $("#mForm").style.display = MODO === "form" ? "" : "none";
   $("#mMasivo").style.display = MODO === "masivo" ? "" : "none";
+  $("#mIsrc").style.display = MODO === "isrc" ? "" : "none";
+  document.querySelector(".opts").style.display = MODO === "isrc" ? "none" : "";
+  if (MODO === "isrc") { revisarIsrc(); pintarHistorial(); pasoIsrc(ISRC ? ISRC.paso : 1); }
   $("#res").style.display = "none";
   try{ localStorage.setItem("modo", MODO); }catch(e){}
 }
@@ -466,9 +512,9 @@ function abrirEd(id, linea){
   const e = edit(id) || {};
   EDIT = {tipo:"editoriales", id: e.id || null, linea: linea ?? null};
   $("#dEdT").textContent = e.id ? "Editar editorial" : "Nueva editorial";
-  $("#eNom").value = e.nombre||""; $("#eTerr").value = e.territorio || "2WL"; $("#eCae").value = e.cae||""; $("#eCod").value = e.codigo||"";
+  $("#eNom").value = e.nombre||""; $("#eTerr").value = "CO"; $("#eCae").value = e.cae||""; $("#eCod").value = e.codigo||"";
   $("#ePr").value = socTxt(e.pr); $("#eMr").value = socTxt(e.mr); $("#eAdm").checked = !!e.adm;
-  $("#eANom").value = e.anombre||""; $("#eATerr").value = e.aterr || CFG.territorio || "CO"; $("#eACae").value = e.acae||""; $("#eACod").value = e.acodigo||"";
+  $("#eANom").value = e.anombre||""; $("#eATerr").value = "CO"; $("#eACae").value = e.acae||""; $("#eACod").value = e.acodigo||"";
   $("#eAPr").value = socTxt(e.apr); $("#eAMr").value = socTxt(e.amr); $("#ePpr").value = e.ppr ?? "50"; $("#ePmr").value = e.pmr ?? "100";
   $("#eDel").style.display = e.id ? "" : "none";
   verAdm(); pintarLineas(); dEd.showModal(); $("#eNom").focus();
@@ -476,7 +522,7 @@ function abrirEd(id, linea){
 function guardarEd(){
   const adm = $("#eAdm").checked;
   const socs = ["#ePr","#eMr","#eAPr","#eAMr"].map(s => codSoc($(s).value));
-  const terr = codTerr($("#eTerr").value), aterr = codTerr($("#eATerr").value, true);
+  const terr = "CO", aterr = "CO";   // siempre Colombia
   if (!$("#eNom").value.trim()) return toast("Escribe el nombre de la editorial");
   if (!terr) return toast("Territorio del contrato no válido (ej. 2WL, CO)");
   if (socs.includes(null)) return toast("Sociedad no válida: elígela de la lista");
@@ -546,10 +592,10 @@ function filasLote(){
         WRITER_CODE:a.codigo, WRITER_LAST_NAME:a.apellido, WRITER_FIRST_NAME:a.nombre, WRITER_PSEUDONYM:a.seud, WRITER_CAE:a.cae,
         WRITER_PR_SOC_CODE:a.pr, WRITER_MR_SOC_CODE:a.mr, ROLE:l.rol, COPYRIGHT_SHARE:l.pct};
       if (e){
-        Object.assign(f, {ORI_PUBLISHER_CODE:e.codigo, ORI_PUBLISHER_NAME:e.nombre, ORI_PUBLISHER_CAE:e.cae, ORI_PR_SOC_CODE:e.pr, ORI_MR_SOC_CODE:e.mr, ORI_TERRITORY_CODE:e.territorio});
+        Object.assign(f, {ORI_PUBLISHER_CODE:e.codigo, ORI_PUBLISHER_NAME:e.nombre, ORI_PUBLISHER_CAE:e.cae, ORI_PR_SOC_CODE:e.pr, ORI_MR_SOC_CODE:e.mr, ORI_TERRITORY_CODE:"CO"});
         if (e.adm) Object.assign(f, {ADM_PUBLISHER_CODE:e.acodigo, ADM_PUBLISHER_NAME:e.anombre, ADM_PUBLISHER_CAE:e.acae, ADM_PR_SOC_CODE:e.apr,
-          ADM_PR_COLLECT: l.pr === "" ? "0" : l.pr, ADM_MR_SOC_CODE:e.amr, ADM_MR_COLLECT: l.mr === "" ? "0" : l.mr, ADM_TERRITORY_CODE:e.aterr});
-      } else Object.assign(f, {ORI_PUBLISHER_NAME:"PUBLISHER UNKNOWN", ORI_TERRITORY_CODE: conocida ? conocida.territorio : "2WL"});
+          ADM_PR_COLLECT: l.pr === "" ? "0" : l.pr, ADM_MR_SOC_CODE:e.amr, ADM_MR_COLLECT: l.mr === "" ? "0" : l.mr, ADM_TERRITORY_CODE:"CO"});
+      } else Object.assign(f, {ORI_PUBLISHER_NAME:"PUBLISHER UNKNOWN", ORI_TERRITORY_CODE: "CO"});
       filas.push(f);
     });
   });
@@ -568,6 +614,188 @@ async function generarLote(){
 }
 
 // ---------- subida
+// ---------- buscar ISRC en Spotify
+async function revisarIsrc(){
+  const c = await (await fetch("/api/isrc/config")).json(), f = $("#isrcFalta");
+  f.style.display = c.configurado ? "none" : "";
+  f.className = "banner bad";
+  f.innerHTML = `<div><h3>Faltan las credenciales de Spotify</h3><p>En la carpeta del programa copia <b>.env.ejemplo</b> como <b>.env</b>, pon ahí el Client ID y el Client Secret de tu app de Spotify, y vuelve a abrir el programa.</p></div>`;
+}
+const dropI = $("#dropI"), inpI = $("#fileI");
+dropI.onclick = () => inpI.click();
+dropI.onkeydown = e => { if (e.key==="Enter"||e.key===" ") inpI.click(); };
+inpI.onchange = () => inpI.files[0] && buscarIsrc(inpI.files[0]);
+["dragenter","dragover"].forEach(ev => dropI.addEventListener(ev, e => { e.preventDefault(); dropI.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => dropI.addEventListener(ev, e => { e.preventDefault(); dropI.classList.remove("over"); }));
+dropI.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) buscarIsrc(f); });
+
+async function buscarIsrc(f){
+  $("#isrcRes").style.display = "none"; $("#isrcBusy").style.display = "block";
+  delete $("#isrcDesc").dataset.hecho;
+  $("#isrcTxt").textContent = "Leyendo el archivo…"; $("#isrcBar").value = 0;
+  try{
+    const r = await fetch("/api/isrc", {method:"POST", body:f, headers:{"X-Filename": encodeURIComponent(f.name)}});
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    let e;
+    do {
+      await new Promise(ok => setTimeout(ok, 700));
+      e = await (await fetch("/api/isrc/estado/" + d.job)).json();
+      $("#isrcBar").max = e.total || 1; $("#isrcBar").value = e.hecho || 0;
+      $("#isrcTxt").textContent = `Buscando ${Math.min((e.hecho||0)+1, e.total||1)} de ${e.total||"?"}: ${e.obra||""}`;
+    } while (!e.listo);
+    if (e.error) throw new Error(e.error);
+    e.nombre = f.name;
+    pintarIsrc(d.job, e);
+    pintarHistorial();
+  }catch(err){ toast(err.message || "No se pudo buscar"); revisarIsrc(); }
+  finally{ $("#isrcBusy").style.display = "none"; inpI.value = ""; }
+}
+
+// Revision despues de buscar: primero lo dudoso, luego lo que falta, al final lo que ya esta listo.
+let ISRC = null;     // {job, filas, decision:{i:true|false}, quitar:Set, manuales:[{codigo,titulo,isrc,interprete}]}
+const limpiaIsrc = v => String(v||"").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const isrcValido = v => /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(v);
+
+function pasoIsrc(n){     // marca en que paso va la persona: 1 subir, 2 revisar, 3 generado
+  document.querySelectorAll("#isrcPasos span").forEach(s => { const p = +s.dataset.p; s.className = p === n ? "on" : p < n ? "ok" : ""; });
+  if (ISRC) ISRC.paso = n;
+}
+
+async function pintarHistorial(){
+  let h = [];
+  try{ h = await (await fetch("/api/isrc/historial")).json(); }catch(e){}
+  $("#isrcHist").innerHTML = !h.length ? "" : `<div class="bloque" style="margin-top:14px"><h3>Continuar una búsqueda ya hecha</h3>
+    <p class="ayuda">Las búsquedas quedan guardadas con lo que ya revisaste. No hay que volver a consultar Spotify.</p>
+    ${h.map(x => { const r = x.resumen;
+      const estado = x.pendientes ? `<b style="color:var(--warn)">Falta revisar ${x.pendientes}</b>`
+                   : x.generado ? `<b style="color:var(--ok)">Archivo para BO generado el ${esc(x.generado)}</b>`
+                   : `<b style="color:var(--info)">Revisada, falta generar el archivo para BO</b>`;
+      return `<div class="hist"><div><b>${esc(x.nombre)}</b><br><small style="color:var(--ink-2)">${esc(x.fecha)} · ${r.isrc} ISRC para ${r.obras_ok + r.obras_revisar} de ${r.obras} obras · ${estado}</small></div>
+        <button class="btn" onclick="abrirBusqueda('${esc(x.id).replace(/'/g, "\\'")}')">${x.pendientes ? "Continuar la revisión" : x.generado ? "Abrir" : "Generar el archivo"}</button></div>`; }).join("")}</div>`;
+}
+
+async function abrirBusqueda(id){
+  try{
+    const d = await (await fetch("/api/isrc/abrir", {method:"POST", body:JSON.stringify({id})})).json();
+    if (d.error) throw new Error(d.error);
+    delete $("#isrcDesc").dataset.hecho;
+    pintarIsrc(d.job, d, d.revision, d.generado);
+  }catch(err){ toast(err.message || "No se pudo abrir"); }
+}
+
+function guardarRevision(){
+  clearTimeout(guardarRevision._h);
+  guardarRevision._h = setTimeout(() => fetch("/api/isrc/revision", {method:"POST", body:JSON.stringify({job: ISRC.job,
+    revision: {decision: ISRC.decision, quitar: [...ISRC.quitar], manuales: ISRC.manuales}})}).catch(() => toast("No se pudo guardar la revisión")), 300);
+}
+
+function pintarIsrc(job, e, rev, generado){
+  rev = rev || {};
+  ISRC = {job, archivo: e.archivo, nombre: e.nombre || "", filas: e.filas, decision: Object.assign({}, rev.decision || {}),
+          quitar: new Set(rev.quitar || []), manuales: (rev.manuales || []).slice(), generado: generado || []};
+  $("#isrcCual").innerHTML = ISRC.nombre ? `Estás trabajando en: <b>${esc(ISRC.nombre)}</b>${e.fecha ? " · búsqueda del " + esc(e.fecha) : ""}` : "";
+  const r = e.resumen;
+  $("#iObras").textContent = r.obras; $("#iIsrc").textContent = r.isrc; $("#iOk").textContent = r.obras_ok;
+  $("#iRev").textContent = r.obras_revisar; $("#iNo").textContent = r.obras_no;
+  $("#isrcRes").style.display = "block";
+  repintarIsrc();
+  $("#isrcRes").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+function obrasIsrc(){      // obras unicas del lote, para la lista de "agregar a mano"
+  const m = new Map();
+  ISRC.filas.forEach(f => m.set(f[0] + "\u0001" + f[1], {codigo: f[0], titulo: f[1], interprete: f[2]}));
+  return [...m.values()];
+}
+
+function repintarIsrc(){
+  const F = ISRC.filas, dudas = [], listas = [], sin = [];
+  F.forEach((f, i) => (f[8] === "Por confirmar" ? dudas : f[8] === "Asociado" ? listas : sin).push(i));
+  const pend = dudas.filter(i => !(i in ISRC.decision)).length;   // las claves de objeto son texto: 3 y "3" coinciden
+  const van = listas.filter(i => !ISRC.quitar.has(i)).length + dudas.filter(i => ISRC.decision[i] === true).length + ISRC.manuales.length;
+  const b = $("#isrcBanner"); b.className = "banner " + (pend ? "bad" : "ok");
+  b.innerHTML = pend
+    ? `<div><h3>Te ${pend === 1 ? "falta 1 coincidencia" : "faltan " + pend + " coincidencias"} por revisar</h3><p>Abre el enlace, escucha y marca si es la obra o no. Después se genera el archivo para BO.</p></div>`
+    : `<div><h3>Todo revisado: ${van} ISRC listos para el archivo de BO</h3><p>Si tienes algún ISRC que no encontré, agrégalo abajo antes de generar.</p></div>`;
+
+  const spot = f => f[7] ? `<a href="${esc(f[7])}" target="_blank" rel="noopener">${esc(f[4])}</a> · ${esc(f[5])} · ${esc(f[6])}` : "";
+  const tarjetas = dudas.map(i => { const f = F[i], d = ISRC.decision[i];
+    return `<div class="rev${d === true ? " si" : d === false ? " no" : ""}">
+      <div class="rt"><b>${esc(f[1])}</b> <span class="campo">${esc(f[0])}</span><br>
+        <small>En Spotify: ${spot(f)}<br>ISRC ${esc(f[3])} · Motivo: ${esc(f[9])}</small></div>
+      <div class="rb"><button class="btn${d === true ? " primary" : ""}" onclick="decidirIsrc(${i}, true)">Sí, es esta obra</button>
+        <button class="btn${d === false ? " primary" : ""}" onclick="decidirIsrc(${i}, false)">No es</button></div></div>`; }).join("");
+
+  const obras = obrasIsrc(), conManual = new Set(ISRC.manuales.map(m => m.codigo + "\u0001" + m.titulo));
+  const sinObras = sin.map(i => F[i]);
+  const faltan = sinObras.map((f, k) => `<tr><td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td>
+      <td><input class="mIsrc" data-k="${k}" maxlength="15" placeholder="Pega el ISRC si lo tienes" style="width:190px" ${conManual.has(f[0] + "\u0001" + f[1]) ? "disabled placeholder='Ya agregado'" : ""}></td>
+      <td><button class="btn" onclick="agregarIsrcFila(${k})">Agregar</button></td></tr>`).join("");
+  ISRC._sin = sinObras;
+
+  const manuales = ISRC.manuales.map((m, k) => `<tr><td class="campo">${esc(m.codigo)}</td><td>${esc(m.titulo)}</td><td class="campo">${esc(m.isrc)}</td>
+      <td>${esc(m.interprete)}</td><td><button class="btn" onclick="ISRC.manuales.splice(${k},1); repintarIsrc(); guardarRevision()">Quitar</button></td></tr>`).join("");
+
+  const tabla = listas.map(i => { const f = F[i];
+    return `<tr><td><input type="checkbox" ${ISRC.quitar.has(i) ? "" : "checked"} onchange="this.checked ? ISRC.quitar.delete(${i}) : ISRC.quitar.add(${i}); repintarIsrc(); guardarRevision()" aria-label="Incluir en el archivo"></td>
+      <td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td><td class="campo">${esc(f[3])}</td><td>${spot(f)}</td><td>${esc(f[9])}</td></tr>`; }).join("");
+
+  $("#isrcTabla").innerHTML =
+    (dudas.length ? `<div class="bloque"><h3>1. ${dudas.length === 1 ? "Revisa esta coincidencia" : "Revisa estas " + dudas.length + " coincidencias"}</h3><p class="ayuda">Son parecidas a la obra pero no idénticas. Abre el enlace, escucha y decide.</p>${tarjetas}</div>` : "")
+  + `<div class="bloque"><h3>${dudas.length ? "2" : "1"}. Obras sin ISRC (${sinObras.length})</h3>
+      <p class="ayuda">No encontré una grabación de ese intérprete en Spotify. Si conoces el ISRC, pégalo; si la obra solo está en YouTube, déjala así.</p>
+      ${faltan ? `<div class="scroll"><table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th></th></tr></thead><tbody>${faltan}</tbody></table></div>` : `<p class="ayuda">Todas las obras tienen al menos un ISRC.</p>`}
+      <details style="margin-top:10px"><summary>Agregar un ISRC a otra obra</summary>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
+          <select id="mObra">${obras.map((o, k) => `<option value="${k}">${esc(o.codigo)} · ${esc(o.titulo)}</option>`).join("")}</select>
+          <input id="mNuevo" maxlength="15" placeholder="ISRC" style="width:160px">
+          <input id="mInt" maxlength="100" placeholder="Intérprete de esa grabación" style="width:240px">
+          <button class="btn" onclick="agregarIsrcLibre()">Agregar</button></div></details>
+      ${manuales ? `<h4 style="margin:14px 0 6px">Agregados a mano (${ISRC.manuales.length})</h4><div class="scroll"><table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th>Intérprete</th><th></th></tr></thead><tbody>${manuales}</tbody></table></div>` : ""}</div>`
+  + `<div class="bloque"><details><summary><b>${dudas.length ? "3" : "2"}. Coincidencias exactas (${listas.length})</b> · ya van en el archivo; ábrelas solo si quieres quitar alguna</summary>
+      <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Va</th><th>Código</th><th>Obra</th><th>ISRC</th><th>En Spotify</th><th>Nota</th></tr></thead><tbody>${tabla}</tbody></table></div></details></div>`;
+
+  if (!$("#isrcDesc").dataset.hecho){
+    const ya = ISRC.generado.map(n => `<a class="btn" href="/api/descargar/${ISRC.job}/${encodeURIComponent(n)}">Descargar ${esc(n.split(".").pop().toUpperCase())} ya generado</a>`).join(" ");
+    $("#isrcDesc").innerHTML = `<button class="btn primary" onclick="generarIsrcBO()">${ISRC.generado.length ? "Volver a generar" : "Generar"} el archivo de ISRC para BO (.mdb)</button> <a class="btn" href="/api/descargar/${ISRC.job}/${encodeURIComponent(ISRC.archivo)}">Descargar el Excel de revisión</a> <button class="btn" onclick="fetch('/api/abrir/${ISRC.job}',{method:'POST'})">Abrir la carpeta de esta búsqueda</button><div id="isrcBO" style="margin-top:10px;font-size:13.5px;color:var(--ink-2)">${ya ? "Este archivo ya se generó antes: " + ya : ""}</div>`;
+    $("#isrcDesc").dataset.hecho = "1";
+    pasoIsrc(ISRC.generado.length ? 3 : 2);
+  }
+}
+
+function decidirIsrc(i, si){ ISRC.decision[i] = si; repintarIsrc(); guardarRevision(); }
+
+function agregarManual(obra, valor, interprete){
+  const isrc = limpiaIsrc(valor);
+  if (!isrcValido(isrc)) return toast("Ese ISRC no es válido: son 12 caracteres, por ejemplo COF012500595");
+  if (ISRC.filas.some(f => f[0] === obra.codigo && f[1] === obra.titulo && f[3] === isrc) ||
+      ISRC.manuales.some(m => m.codigo === obra.codigo && m.titulo === obra.titulo && m.isrc === isrc))
+    return toast("Ese ISRC ya está en esa obra");
+  ISRC.manuales.push({codigo: obra.codigo, titulo: obra.titulo, isrc, interprete: (interprete || obra.interprete || "").trim()});
+  repintarIsrc(); guardarRevision();
+}
+function agregarIsrcFila(k){ const f = ISRC._sin[k], inp = document.querySelector(`.mIsrc[data-k="${k}"]`); agregarManual({codigo: f[0], titulo: f[1], interprete: f[2]}, inp.value, ""); }
+function agregarIsrcLibre(){ agregarManual(obrasIsrc()[+$("#mObra").value], $("#mNuevo").value, $("#mInt").value); }
+
+async function generarIsrcBO(){
+  const F = ISRC.filas, caja = $("#isrcBO");
+  const pend = F.filter((f, i) => f[8] === "Por confirmar" && !(i in ISRC.decision)).length;
+  if (pend) { $("#isrcTabla").scrollIntoView({behavior:"smooth"}); return toast(`Primero decide ${pend === 1 ? "la coincidencia que falta" : "las " + pend + " coincidencias que faltan"}`); }
+  const filas = F.map((f, i) => i).filter(i => F[i][3] && (F[i][8] === "Asociado" ? !ISRC.quitar.has(i) : ISRC.decision[i] === true));
+  if (!filas.length && !ISRC.manuales.length) return toast("No hay ningún ISRC para el archivo");
+  caja.textContent = "Generando…";
+  try{
+    const d = await (await fetch("/api/isrc/bo", {method:"POST", body:JSON.stringify({job: ISRC.job, filas, manuales: ISRC.manuales})})).json();
+    if (d.error) throw new Error(d.error);
+    const link = x => `<a class="btn${x.nombre.endsWith(".mdb")?" primary":""}" href="/api/descargar/${ISRC.job}/${encodeURIComponent(x.nombre)}">Descargar ${esc(x.nombre.split(".").pop().toUpperCase())}</a>`;
+    if (!d.mdb_error) pasoIsrc(3);
+    caja.innerHTML = `<b>Archivo listo: ${d.registros} ISRC de ${d.obras} obras.</b> ${d.descargas.map(link).join(" ")}${d.mdb_error ? "" : "<br>Ya puedes subir el .mdb a BO. Quedó guardado en la carpeta de esta búsqueda."}`
+      + (d.mdb_error ? `<br><span style="color:var(--err)">No pude crear el Access: ${esc(d.mdb_error)}</span>` : "")
+      + d.avisos.map(a => `<br><span style="color:var(--warn)">${esc(a)}</span>`).join("");
+  }catch(err){ caja.textContent = ""; toast(err.message || "No se pudo generar"); }
+}
+
 const drop = $("#drop"), inp = $("#file");
 drop.onclick = () => inp.click();
 drop.onkeydown = e => { if (e.key==="Enter"||e.key===" ") inp.click(); };
@@ -676,13 +904,13 @@ function bajarPlantilla(){ location.href = "/api/plantilla"; }
 const cfg = $("#cfg"), buscar = $("#buscar");
 function socTxt(c){ const s = TABLAS && TABLAS.sociedades.find(x=>x.codigo===String(c)); return s ? `${s.codigo} - ${s.nombre}` : (c||""); }
 function abrirConfig(){
-  $("#fNombre").value = CFG.nombre||""; $("#fCae").value = CFG.cae||""; $("#fTerr").value = CFG.territorio||"CO";
+  $("#fNombre").value = CFG.nombre||""; $("#fCae").value = CFG.cae||""; $("#fTerr").value = "CO";
   $("#fPr").value = socTxt(CFG.pr_soc); $("#fMr").value = socTxt(CFG.mr_soc);
   cfg.showModal();
 }
 async function guardarConfig(){
   const cod = v => (v.match(/^\s*(\d+)/)||[])[1] || v.trim();
-  const terr = $("#fTerr").value.trim().toUpperCase().split(/[\s-]/)[0];
+  const terr = "CO";   // siempre Colombia
   if (terr && !TABLAS.territorios.some(t=>t.tipo==="País" && t.codigo===terr)) { toast("El país local debe ser un código de país válido (ej. CO)"); return; }
   for (const id of ["#fPr","#fMr"]) { const c = cod($(id).value); if (c && !TABLAS.sociedades.some(s=>s.codigo===c)) { toast("Sociedad no válida: " + $(id).value); return; } }
   CFG = await (await fetch("/api/config",{method:"POST", body:JSON.stringify({

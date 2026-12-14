@@ -3,6 +3,7 @@
 BO SWI Generador - aplicacion local.
 Abre una pagina en el navegador donde arrastras tu Excel y obtienes el SWI en Access, TXT y CSV.
 Todo corre en tu computador (127.0.0.1); ningun archivo sale a internet.
+La unica excepcion es "Buscar ISRC": envia a Spotify el artista y el titulo de cada obra.
 """
 import io
 import json
@@ -22,8 +23,11 @@ from urllib.parse import quote, unquote
 
 from swi import __version__
 from swi.procesador import procesar, procesar_filas, fmt_pct, suma_share
-from swi.escritores import generar_csv, generar_txt, generar_mdb
+from swi.escritores import generar_csv, generar_txt, generar_mdb, generar_csv_isrc, generar_mdb_isrc
 from swi.plantilla import generar_plantilla
+from swi import isrc
+from swi.procesador import leer_archivo
+from swi.tablas import TERRITORIO_FIJO
 from swi.tablas import SOCIEDADES, PAISES, GRUPOS, ROLES, WRI_UNK, FIELDS
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +36,7 @@ SALIDA = os.path.join(BASE, "salida")
 CONFIG = os.path.join(BASE, "config.json")
 DATOS = os.path.join(BASE, "datos.json")   # autores, editoriales y lote del formulario
 PLANTILLA_OFICIAL = os.path.join(BASE, "plantillas", "SWI_oficial.mdb")
+PLANTILLA_ISRC = os.path.join(BASE, "plantillas", "ISRC_oficial.mdb")
 PUERTO = 8765
 MAX_SUBIDA = 30 * 1024 * 1024
 NOMBRE_REPORTE = "_REVISION (no subir a BO).log"
@@ -42,13 +47,16 @@ TRABAJOS = {}
 def leer_config():
     try:
         with open(CONFIG, encoding="utf-8") as fh:
-            return json.load(fh)
+            cfg = json.load(fh)
+        cfg["territorio"] = TERRITORIO_FIJO     # siempre Colombia, aunque el archivo guardado diga otra cosa
+        return cfg
     except Exception:
         return {"nombre": "", "cae": "", "pr_soc": "", "mr_soc": "", "territorio": "CO", "completar_100": True}
 
 
 def guardar_config(cfg):
     limpio = {k: str(cfg.get(k, "") or "").strip() for k in ("nombre", "cae", "pr_soc", "mr_soc", "territorio")}
+    limpio["territorio"] = TERRITORIO_FIJO       # siempre Colombia
     limpio["completar_100"] = bool(cfg.get("completar_100", True))
     with open(CONFIG, "w", encoding="utf-8") as fh:
         json.dump(limpio, fh, ensure_ascii=False, indent=2)
@@ -181,6 +189,161 @@ def entregar(nombre, res):
     return salida
 
 
+# ---------------------------------------------------------------- busqueda de ISRC
+BUSQUEDAS = {}      # job -> estado; el navegador lo consulta mientras Spotify responde
+ARCHIVO_BUSQUEDA = "busqueda.json"      # la busqueda y su revision, para poder continuarla otro dia
+REVISION_VACIA = {"decision": {}, "quitar": [], "manuales": []}
+
+
+def guardar_busqueda(t):
+    """Deja en la carpeta de la busqueda todo lo necesario para retomarla sin volver a consultar Spotify."""
+    datos = {"nombre": t["nombre"], "fecha": t["fecha"], "base": t["base"], "filas": t["filas"],
+             "autores": [[c, ti, a] for (c, ti), a in t["autores"].items()],
+             "revision": t.get("revision") or dict(REVISION_VACIA), "generado": t.get("generado", "")}
+    tmp = os.path.join(t["carpeta"], ARCHIVO_BUSQUEDA + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(datos, fh, ensure_ascii=False)
+    os.replace(tmp, os.path.join(t["carpeta"], ARCHIVO_BUSQUEDA))
+
+
+def _leer_busqueda(carpeta):
+    with open(os.path.join(carpeta, ARCHIVO_BUSQUEDA), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _pendientes(filas, revision):
+    decididas = set(str(k) for k in (revision.get("decision") or {}))
+    return sum(1 for i, f in enumerate(filas) if f[8] == isrc.REV and str(i) not in decididas)
+
+
+def historial_isrc():
+    """Busquedas guardadas, la mas reciente primero."""
+    lista = []
+    for nombre in sorted(os.listdir(SALIDA), reverse=True) if os.path.isdir(SALIDA) else []:
+        carpeta = os.path.join(SALIDA, nombre)
+        if not os.path.exists(os.path.join(carpeta, ARCHIVO_BUSQUEDA)):
+            continue
+        try:
+            d = _leer_busqueda(carpeta)
+            lista.append({"id": nombre, "nombre": d["nombre"], "fecha": d["fecha"], "resumen": isrc.resumen(d["filas"]),
+                          "pendientes": _pendientes(d["filas"], d.get("revision") or {}),
+                          "manuales": len((d.get("revision") or {}).get("manuales") or []),
+                          "generado": d.get("generado", "")})
+        except Exception:
+            continue        # una carpeta danada no debe tumbar la lista
+    return lista
+
+
+def abrir_busqueda(pedido):
+    """Carga una busqueda guardada y devuelve lo mismo que entrega una busqueda recien hecha."""
+    nombre = os.path.basename(str(pedido.get("id") or ""))      # solo carpetas directas de salida/
+    carpeta = os.path.join(SALIDA, nombre)
+    if not nombre or not os.path.exists(os.path.join(carpeta, ARCHIVO_BUSQUEDA)):
+        raise ValueError("Esa búsqueda ya no está en la carpeta de salida")
+    d = _leer_busqueda(carpeta)
+    archivos = OrderedDict()
+    for n in sorted(os.listdir(carpeta)):
+        if n.lower().endswith((".xlsx", ".mdb", ".csv")):
+            with open(os.path.join(carpeta, n), "rb") as fh:
+                archivos[n] = fh.read()
+    job = uuid.uuid4().hex[:12]
+    TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": d["base"], "nombre": d["nombre"],
+                     "fecha": d["fecha"], "filas": d["filas"], "autores": {(c, ti): a for c, ti, a in d["autores"]},
+                     "revision": d.get("revision") or dict(REVISION_VACIA), "generado": d.get("generado", "")}
+    return {"job": job, "nombre": d["nombre"], "fecha": d["fecha"], "archivo": d["base"] + ".xlsx",
+            "filas": d["filas"], "resumen": isrc.resumen(d["filas"]), "revision": TRABAJOS[job]["revision"],
+            "generado": [n for n in archivos if " - ISRC BO." in n]}
+
+
+def guardar_revision(pedido):
+    t = TRABAJOS.get(str(pedido.get("job") or ""))
+    if not t or "filas" not in t:
+        raise ValueError("Esa búsqueda ya no existe; ábrela de nuevo desde la lista")
+    r = pedido.get("revision") or {}
+    t["revision"] = {"decision": {str(k): bool(v) for k, v in (r.get("decision") or {}).items()},
+                     "quitar": [int(i) for i in (r.get("quitar") or [])],
+                     "manuales": [m for m in (r.get("manuales") or []) if isinstance(m, dict)]}
+    guardar_busqueda(t)
+    return {"ok": True}
+
+
+def iniciar_isrc(nombre, contenido):
+    cid, secreto = isrc.leer_credenciales()
+    if not cid:
+        raise ValueError("Faltan las credenciales de Spotify. Crea el archivo .env (mira .env.ejemplo) "
+                         "y vuelve a abrir el programa.")
+    tabla = leer_archivo(nombre, contenido)
+    obras = isrc.obras_de_filas(tabla)
+    autores = isrc.autores_de_filas(tabla)
+    if not obras:
+        raise ValueError("El archivo no tiene obras")
+    job = uuid.uuid4().hex[:12]
+    estado = BUSQUEDAS[job] = {"listo": False, "error": None, "hecho": 0, "total": len(obras), "obra": ""}
+
+    def avance(i, n, titulo):
+        estado.update(hecho=i - 1, obra=titulo)
+
+    def trabajar():
+        try:
+            filas = isrc.buscar_isrc(obras, isrc.Spotify(cid, secreto), avance)
+            base = nombre_base(nombre) + " - ISRC"
+            archivos = OrderedDict([(base + ".xlsx", isrc.generar_excel(filas))])
+            carpeta = os.path.join(SALIDA, f"{datetime.now():%Y-%m-%d_%H%M%S} {base}")
+            os.makedirs(carpeta, exist_ok=True)
+            for n, datos in archivos.items():
+                with open(os.path.join(carpeta, n), "wb") as fh:
+                    fh.write(datos)
+            TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": base, "nombre": nombre,
+                             "fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "filas": filas, "autores": autores,
+                             "revision": dict(REVISION_VACIA), "generado": ""}
+            guardar_busqueda(TRABAJOS[job])
+            estado.update(hecho=len(obras), listo=True, carpeta=carpeta, archivo=base + ".xlsx",
+                          columnas=isrc.COLUMNAS, filas=filas, resumen=isrc.resumen(filas))
+        except isrc.ErrorSpotify as e:
+            estado.update(listo=True, error=str(e))
+        except Exception as e:
+            traceback.print_exc()
+            estado.update(listo=True, error="Falló la búsqueda: " + str(e))
+
+    threading.Thread(target=trabajar, daemon=True).start()
+    return {"job": job, "total": len(obras)}
+
+
+def generar_isrc_bo(pedido):
+    """Access (.mdb) con la tabla ISRC de BO para las filas que el usuario marco."""
+    t = TRABAJOS.get(str(pedido.get("job") or ""))
+    if not t or "filas" not in t:
+        raise ValueError("Esa búsqueda ya no existe; vuelve a subir el archivo")
+    indices = pedido.get("filas")
+    if indices is not None and not isinstance(indices, list):
+        raise ValueError("Selección no válida")
+    manuales = isrc.filas_manuales(pedido.get("manuales"))       # ValueError si algun ISRC esta mal escrito
+    todas = t["filas"] + manuales
+    if indices is not None:
+        indices = [i for i in indices if isinstance(i, int)] + list(range(len(t["filas"]), len(todas)))
+    registros, avisos = isrc.registros_bo(todas, t["autores"], indices)
+    if not registros:
+        raise ValueError("No hay ISRC marcados para cargar")
+    base = t["base"].replace(" - ISRC", "") + " - ISRC BO"
+    nuevos, mdb_error = OrderedDict(), None
+    try:
+        nuevos[base + ".mdb"] = generar_mdb_isrc(registros, PLANTILLA_ISRC if os.path.exists(PLANTILLA_ISRC) else None)
+    except Exception as e:
+        mdb_error = str(e)
+    nuevos[base + ".csv"] = generar_csv_isrc(registros)
+    for n, datos in nuevos.items():
+        with open(os.path.join(t["carpeta"], n), "wb") as fh:
+            fh.write(datos)
+    t["archivos"].update(nuevos)
+    if not mdb_error:
+        t["generado"] = f"{datetime.now():%Y-%m-%d %H:%M}"
+    if "nombre" in t:
+        guardar_busqueda(t)
+    return {"registros": len(registros), "obras": len({r["Songcode"] or r["SongTitle"] for r in registros}), "avisos": avisos, "mdb_error": mdb_error,
+            "plantilla_oficial": os.path.exists(PLANTILLA_ISRC),
+            "descargas": [{"nombre": n, "tam": len(d)} for n, d in nuevos.items()]}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "BOSWI/" + __version__
 
@@ -232,6 +395,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(cfg)
             elif ruta == "/api/datos":
                 self._json(leer_datos())
+            elif ruta == "/api/isrc/historial":
+                self._json(historial_isrc())
+            elif ruta == "/api/isrc/config":
+                self._json({"configurado": bool(isrc.leer_credenciales()[0])})
+            elif ruta.startswith("/api/isrc/estado/"):
+                e = BUSQUEDAS.get(ruta.rsplit("/", 1)[-1])
+                self._json(e or {"error": "Esa búsqueda ya no existe; vuelve a subir el archivo", "listo": True},
+                           200 if e else 404)
             elif ruta == "/api/tablas":
                 self._json({
                     "sociedades": [{"codigo": c, "nombre": n, "pais": p} for c, (n, p) in SOCIEDADES.items()],
@@ -271,6 +442,23 @@ class Handler(BaseHTTPRequestHandler):
                 nombre = unquote(self.headers.get("X-Filename") or "archivo.xlsx")
                 opciones = json.loads(unquote(self.headers.get("X-Opciones") or "{}"))
                 self._json(procesar_subida(nombre, self._leer_cuerpo(), opciones))
+            elif ruta == "/api/isrc":
+                nombre = unquote(self.headers.get("X-Filename") or "archivo.csv")
+                try:
+                    self._json(iniciar_isrc(nombre, self._leer_cuerpo()))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
+            elif ruta in ("/api/isrc/abrir", "/api/isrc/revision"):
+                try:
+                    f = abrir_busqueda if ruta.endswith("abrir") else guardar_revision
+                    self._json(f(json.loads(self._leer_cuerpo() or b"{}")))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
+            elif ruta == "/api/isrc/bo":
+                try:
+                    self._json(generar_isrc_bo(json.loads(self._leer_cuerpo() or b"{}")))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
             elif ruta == "/api/config":
                 self._json(guardar_config(json.loads(self._leer_cuerpo() or b"{}")))
             elif ruta == "/api/datos":

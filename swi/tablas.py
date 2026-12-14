@@ -34,6 +34,10 @@ LAYOUT = [
     ("ADM_MR_COLLECT",     1006, 5,   "P", "Y*", "Editor local"),
     ("ADM_TERRITORY_CODE", 1011, 3,   "T", "Y*", "Editor local"),
 ]
+# Las obras se documentan SOLO para Colombia. Cualquier otro territorio (2WL, otro pais) abriria
+# reclamos fuera del pais y contra-reclamos, asi que el programa lo fuerza siempre a este valor.
+TERRITORIO_FIJO = "CO"
+
 FIELDS = [f[0] for f in LAYOUT]
 SIZE = {f[0]: f[2] for f in LAYOUT}
 PCT = {f[0] for f in LAYOUT if f[3] == "P"}

@@ -19,7 +19,8 @@ tres formatos que acepta BO, después de revisarlo contra todas las reglas del
 4. Si todo está bien, descarga el `.mdb`, el `.txt` o el `.csv` y súbelo a BO.
    Si hay errores, el programa te dice la fila y el campo exactos.
 
-Todo corre en tu computador (`127.0.0.1`). Ningún archivo sale a internet.
+Todo corre en tu computador (`127.0.0.1`). Ningún archivo sale a internet; la única excepción es
+**Buscar ISRC**, que envía a Spotify el artista y el título de cada obra.
 Los resultados también quedan guardados en la carpeta `salida/`.
 
 ## Qué revisa y qué corrige
@@ -28,7 +29,8 @@ Los resultados también quedan guardados en la carpeta `salida/`.
 
 - Separador `;` o `,`, porcentajes con `%` o con coma decimal, y porcentajes en formato % de Excel.
 - Sociedades escritas por nombre (`SAYCO`) o como `84 - SAYCO`, que pasan a `84`.
-- Territorios escritos por nombre (`COLOMBIA`), que pasan a `CO`.
+- **Territorio siempre Colombia.** `ORI_TERRITORY_CODE` y `ADM_TERRITORY_CODE` salen siempre en `CO`, aunque el
+  Excel diga `2WL` u otro país: documentar otros territorios abriría contra-reclamos. Los campos están bloqueados en pantalla.
 - Obras cuyos autores no suman 100 %: agrega `WRITER UNKNOWN` / `PUBLISHER UNKNOWN` con el resto
   (se puede apagar).
 - Al `PUBLISHER UNKNOWN` le pone el mismo territorio que a los demás editores y le borra los datos de editor local.
@@ -61,6 +63,7 @@ swi/tablas.py       layout, sociedades, territorios y roles de la guía v1.4
 swi/procesador.py   lectura, normalización, correcciones y validación
 swi/escritores.py   CSV, TXT y MDB
 swi/plantilla.py    plantilla Excel con listas desplegables
+swi/isrc.py         búsqueda de ISRC en Spotify y Excel obra → ISRC
 ```
 
 ## Dos formas de trabajar
@@ -74,3 +77,56 @@ y el título. Enter agrega la obra al lote y deja el formulario listo para la si
 
 Las dos pasan por las mismas correcciones y validaciones de la guía SWI. BO está recibiendo solo el
 archivo de Access, así que el `.mdb` es la descarga principal; el TXT y el CSV quedan en "Otros formatos".
+
+## Buscar ISRC
+
+Tercer modo del programa: arrastras el SWI de BO (o cualquier Excel/CSV con columnas de artista y obra)
+y recibes un Excel con los ISRC de cada obra, tomados de la Web API de Spotify.
+
+**Configuración (una sola vez).** Copia `.env.ejemplo` como `.env` y pon el Client ID y el Client Secret
+de tu app de [Spotify for Developers](https://developer.spotify.com/dashboard). El `.env` está en el
+`.gitignore`: las credenciales nunca se suben al repositorio.
+
+**Cómo decide.** Por cada obra busca "artista + título" y solo acepta grabaciones donde aparece ese artista.
+
+| Estado | Cuándo |
+|---|---|
+| **Asociado** | Mismo artista y mismo título (se ignoran sufijos como *En Vivo*, *Remix*, *Versión…*). |
+| **Por confirmar** | Título parecido (`Vive La Vida` para `Viva La Vida`) o artista acreditado con otro nombre (`G Black`). La nota dice el motivo. |
+| **No encontrada** | Ninguna grabación de ese artista con ese título. |
+
+Un ISRC sale una sola vez por obra: si varios lanzamientos comparten ISRC queda una fila (la nota dice
+cuántos eran). Si la obra tiene grabaciones distintas (estudio, en vivo, remix) sale una fila por cada ISRC.
+
+También funciona sin abrir la página:
+
+```
+python -m swi.isrc "BO - SWI - Autor.csv"
+```
+
+### Archivo de ISRC para BO
+
+Después de buscar, **Generar Access para BO (.mdb)** crea el archivo de carga con la tabla `ISRC` del
+ejemplo oficial de BO (*BO - ISRC - SAMPLE - VER 1.4*):
+
+| Campo | De dónde sale |
+|---|---|
+| `Songcode`, `SongTitle` | Código y título de la obra en tu archivo. |
+| `SongOwners` | Autores del SWI como `APELLIDO NOMBRE / APELLIDO NOMBRE` (sin `WRITER UNKNOWN`). |
+| `ISRC` | El encontrado en Spotify. |
+| `ReleasePerformer` | Artistas de la grabación en Spotify. |
+| `ISRC_Share` | `100.00`. |
+| `Notes` | Vacío. |
+
+Antes de generar, la pantalla pide revisar: (1) cada coincidencia *Por confirmar* con **Sí, es esta obra** / **No es**,
+(2) las obras sin ISRC, donde se puede pegar un ISRC a mano, y (3) las coincidencias exactas, que ya van incluidas.
+El archivo no se genera mientras quede alguna coincidencia sin decidir, y un ISRC manual mal escrito se rechaza.
+Si guardas el ejemplo oficial como `plantillas/ISRC_oficial.mdb`, el programa copia ese archivo, le borra
+las filas de ejemplo y pone las tuyas, así la estructura queda idéntica a la de BO.
+
+### Continuar una búsqueda ya hecha
+
+Cada búsqueda queda guardada en su carpeta de `salida/` (archivo `busqueda.json`) junto con lo que ya se
+revisó: decisiones, ISRC quitados y los agregados a mano. En **Asociar ISRC a las obras** aparece la lista
+*Continuar una búsqueda ya hecha*, con el estado de cada una (falta revisar, falta generar, archivo generado).
+Retomarla no vuelve a consultar Spotify.
