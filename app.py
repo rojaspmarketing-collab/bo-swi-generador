@@ -23,7 +23,7 @@ from urllib.parse import quote, unquote
 
 from swi import __version__
 from swi.procesador import procesar, procesar_filas, fmt_pct, suma_share
-from swi.escritores import generar_csv, generar_txt, generar_mdb
+from swi.escritores import generar_csv, generar_txt, generar_mdb, generar_csv_isrc, generar_mdb_isrc
 from swi.plantilla import generar_plantilla
 from swi import isrc
 from swi.procesador import leer_archivo
@@ -35,6 +35,7 @@ SALIDA = os.path.join(BASE, "salida")
 CONFIG = os.path.join(BASE, "config.json")
 DATOS = os.path.join(BASE, "datos.json")   # autores, editoriales y lote del formulario
 PLANTILLA_OFICIAL = os.path.join(BASE, "plantillas", "SWI_oficial.mdb")
+PLANTILLA_ISRC = os.path.join(BASE, "plantillas", "ISRC_oficial.mdb")
 PUERTO = 8765
 MAX_SUBIDA = 30 * 1024 * 1024
 NOMBRE_REPORTE = "_REVISION (no subir a BO).log"
@@ -193,7 +194,9 @@ def iniciar_isrc(nombre, contenido):
     if not cid:
         raise ValueError("Faltan las credenciales de Spotify. Crea el archivo .env (mira .env.ejemplo) "
                          "y vuelve a abrir el programa.")
-    obras = isrc.obras_de_filas(leer_archivo(nombre, contenido))
+    tabla = leer_archivo(nombre, contenido)
+    obras = isrc.obras_de_filas(tabla)
+    autores = isrc.autores_de_filas(tabla)
     if not obras:
         raise ValueError("El archivo no tiene obras")
     job = uuid.uuid4().hex[:12]
@@ -212,7 +215,8 @@ def iniciar_isrc(nombre, contenido):
             for n, datos in archivos.items():
                 with open(os.path.join(carpeta, n), "wb") as fh:
                     fh.write(datos)
-            TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": base}
+            TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": base,
+                             "filas": filas, "autores": autores}
             estado.update(hecho=len(obras), listo=True, carpeta=carpeta, archivo=base + ".xlsx",
                           columnas=isrc.COLUMNAS, filas=filas, resumen=isrc.resumen(filas))
         except isrc.ErrorSpotify as e:
@@ -223,6 +227,33 @@ def iniciar_isrc(nombre, contenido):
 
     threading.Thread(target=trabajar, daemon=True).start()
     return {"job": job, "total": len(obras)}
+
+
+def generar_isrc_bo(pedido):
+    """Access (.mdb) con la tabla ISRC de BO para las filas que el usuario marco."""
+    t = TRABAJOS.get(str(pedido.get("job") or ""))
+    if not t or "filas" not in t:
+        raise ValueError("Esa búsqueda ya no existe; vuelve a subir el archivo")
+    indices = pedido.get("filas")
+    if indices is not None and not isinstance(indices, list):
+        raise ValueError("Selección no válida")
+    registros, avisos = isrc.registros_bo(t["filas"], t["autores"], indices)
+    if not registros:
+        raise ValueError("No hay ISRC marcados para cargar")
+    base = t["base"].replace(" - ISRC", "") + " - ISRC BO"
+    nuevos, mdb_error = OrderedDict(), None
+    try:
+        nuevos[base + ".mdb"] = generar_mdb_isrc(registros, PLANTILLA_ISRC if os.path.exists(PLANTILLA_ISRC) else None)
+    except Exception as e:
+        mdb_error = str(e)
+    nuevos[base + ".csv"] = generar_csv_isrc(registros)
+    for n, datos in nuevos.items():
+        with open(os.path.join(t["carpeta"], n), "wb") as fh:
+            fh.write(datos)
+    t["archivos"].update(nuevos)
+    return {"registros": len(registros), "avisos": avisos, "mdb_error": mdb_error,
+            "plantilla_oficial": os.path.exists(PLANTILLA_ISRC),
+            "descargas": [{"nombre": n, "tam": len(d)} for n, d in nuevos.items()]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -325,6 +356,11 @@ class Handler(BaseHTTPRequestHandler):
                 nombre = unquote(self.headers.get("X-Filename") or "archivo.csv")
                 try:
                     self._json(iniciar_isrc(nombre, self._leer_cuerpo()))
+                except ValueError as e:
+                    self._json({"error": str(e)}, 400)
+            elif ruta == "/api/isrc/bo":
+                try:
+                    self._json(generar_isrc_bo(json.loads(self._leer_cuerpo() or b"{}")))
                 except ValueError as e:
                     self._json({"error": str(e)}, 400)
             elif ruta == "/api/config":

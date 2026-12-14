@@ -102,3 +102,21 @@ También funciona sin abrir la página:
 ```
 python -m swi.isrc "BO - SWI - Autor.csv"
 ```
+
+### Archivo de ISRC para BO
+
+Después de buscar, **Generar Access para BO (.mdb)** crea el archivo de carga con la tabla `ISRC` del
+ejemplo oficial de BO (*BO - ISRC - SAMPLE - VER 1.4*):
+
+| Campo | De dónde sale |
+|---|---|
+| `Songcode`, `SongTitle` | Código y título de la obra en tu archivo. |
+| `SongOwners` | Autores del SWI como `APELLIDO NOMBRE / APELLIDO NOMBRE` (sin `WRITER UNKNOWN`). |
+| `ISRC` | El encontrado en Spotify. |
+| `ReleasePerformer` | Artistas de la grabación en Spotify. |
+| `ISRC_Share` | `100.00`. |
+| `Notes` | Vacío. |
+
+Solo van las filas marcadas en la columna **BO**: las *Asociado* vienen marcadas y las *Por confirmar* no.
+Si guardas el ejemplo oficial como `plantillas/ISRC_oficial.mdb`, el programa copia ese archivo, le borra
+las filas de ejemplo y pone las tuyas, así la estructura queda idéntica a la de BO.

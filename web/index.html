@@ -639,14 +639,30 @@ function pintarIsrc(job, e){
   $("#iRev").textContent = r.obras_revisar; $("#iNo").textContent = r.obras_no;
   const b = $("#isrcBanner"); b.className = "banner ok";
   b.innerHTML = `<div><h3>${r.isrc} ISRC para ${r.obras_ok + r.obras_revisar} de ${r.obras} obras</h3><p>${r.filas_revisar ? (r.filas_revisar===1 ? "1 fila quedó" : r.filas_revisar + " filas quedaron") + " «Por confirmar»: revisa la nota antes de usarlas." : "Todas las coincidencias son exactas."}</p></div>`;
-  $("#isrcDesc").innerHTML = `<a class="btn primary" href="/api/descargar/${job}/${encodeURIComponent(e.archivo)}">Descargar Excel</a> <button class="btn" onclick="fetch('/api/abrir/${job}',{method:'POST'})">Abrir carpeta</button>`;
+  $("#isrcDesc").innerHTML = `<button class="btn primary" onclick="generarIsrcBO('${job}')">Generar Access para BO (.mdb)</button> <a class="btn" href="/api/descargar/${job}/${encodeURIComponent(e.archivo)}">Descargar Excel</a> <button class="btn" onclick="fetch('/api/abrir/${job}',{method:'POST'})">Abrir carpeta</button>
+    <div id="isrcBO" style="margin-top:10px;font-size:13.5px;color:var(--ink-2)">El Access lleva las filas marcadas en «BO». Las «Por confirmar» vienen sin marcar: márcalas solo si corresponden a la obra.</div>`;
   const color = {"Asociado":"var(--ok)","Por confirmar":"var(--warn)","No encontrada":"var(--err)"};
-  $("#isrcTabla").innerHTML = `<table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th>En Spotify</th><th>Duración</th><th>Estado</th><th>Nota</th></tr></thead><tbody>${
-    e.filas.map(f => `<tr><td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td><td class="campo">${esc(f[3])}</td>
+  $("#isrcTabla").innerHTML = `<table><thead><tr><th>BO</th><th>Código</th><th>Obra</th><th>ISRC</th><th>En Spotify</th><th>Duración</th><th>Estado</th><th>Nota</th></tr></thead><tbody>${
+    e.filas.map((f,i) => `<tr><td>${f[3] ? `<input type="checkbox" class="selBO" data-i="${i}" ${f[8]==="Asociado"?"checked":""} aria-label="Cargar a BO">` : ""}</td><td class="campo">${esc(f[0])}</td><td>${esc(f[1])}</td><td class="campo">${esc(f[3])}</td>
       <td>${f[7] ? `<a href="${esc(f[7])}" target="_blank" rel="noopener">${esc(f[4])}</a>` : ""}<br><small style="color:var(--ink-2)">${esc(f[5])}</small></td>
       <td>${esc(f[6])}</td><td><span class="dot" style="background:${color[f[8]]}"></span>${esc(f[8])}</td><td>${esc(f[9])}</td></tr>`).join("")}</tbody></table>`;
   $("#isrcRes").style.display = "block";
   $("#isrcRes").scrollIntoView({behavior:"smooth", block:"start"});
+}
+
+async function generarIsrcBO(job){
+  const filas = [...document.querySelectorAll(".selBO:checked")].map(c => +c.dataset.i), caja = $("#isrcBO");
+  if (!filas.length) return toast("Marca al menos un ISRC");
+  caja.textContent = "Generando…";
+  try{
+    const d = await (await fetch("/api/isrc/bo", {method:"POST", body:JSON.stringify({job, filas})})).json();
+    if (d.error) throw new Error(d.error);
+    const link = x => `<a class="btn${x.nombre.endsWith(".mdb")?" primary":""}" href="/api/descargar/${job}/${encodeURIComponent(x.nombre)}">Descargar ${esc(x.nombre.split(".").pop().toUpperCase())}</a>`;
+    caja.innerHTML = `<b>${d.registros} ISRC listos para BO.</b> ${d.descargas.map(link).join(" ")}`
+      + (d.plantilla_oficial ? "" : `<br>Sin plantilla oficial: creé la tabla ISRC con la misma estructura del ejemplo de BO.`)
+      + (d.mdb_error ? `<br><span style="color:var(--err)">No pude crear el Access: ${esc(d.mdb_error)}</span>` : "")
+      + d.avisos.map(a => `<br><span style="color:var(--warn)">${esc(a)}</span>`).join("");
+  }catch(err){ caja.textContent = ""; toast(err.message || "No se pudo generar"); }
 }
 
 const drop = $("#drop"), inp = $("#file");

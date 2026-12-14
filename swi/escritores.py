@@ -52,18 +52,19 @@ def generar_txt(registros):
 
 
 _PS_MDB = r'''
-param([string]$Mdb, [string]$Csv, [string]$Crear, [string]$Cols, [string]$Pct)
+param([string]$Mdb, [string]$Csv, [string]$Crear, [string]$Cols, [string]$Pct, [string]$Tabla = "SWI", [string]$Vaciar = "0")
 $ErrorActionPreference = "Stop"
 $cs = "Provider=Microsoft.Jet.OLEDB.4.0;Data Source=$Mdb"
 if ($Crear -eq "1") {
     $cat = New-Object -ComObject ADOX.Catalog
     $cat.Create($cs) | Out-Null
-    $cat.ActiveConnection.Execute("CREATE TABLE SWI ($Cols)") | Out-Null
+    $cat.ActiveConnection.Execute("CREATE TABLE [$Tabla] ($Cols)") | Out-Null
     $cat.ActiveConnection.Close()
 }
 $pctCols = $Pct.Split(",")
 $cn = New-Object -ComObject ADODB.Connection
 $cn.Open($cs)
+if ($Vaciar -eq "1") { $cn.Execute("DELETE FROM [$Tabla]") | Out-Null }   # quita las filas de ejemplo de la plantilla
 $filas = Import-Csv -Path $Csv -Encoding UTF8
 foreach ($f in $filas) {
     $nombres = @(); $valores = @()
@@ -77,7 +78,7 @@ foreach ($f in $filas) {
             $valores += "'" + $p.Value.Replace("'", "''") + "'"
         }
     }
-    $cn.Execute("INSERT INTO SWI (" + ($nombres -join ",") + ") VALUES (" + ($valores -join ",") + ")") | Out-Null
+    $cn.Execute("INSERT INTO [$Tabla] (" + ($nombres -join ",") + ") VALUES (" + ($valores -join ",") + ")") | Out-Null
 }
 $cn.Close()
 Write-Output $filas.Count
@@ -90,6 +91,35 @@ def _powershell_32():
     return p if os.path.exists(p) else os.path.join(raiz, r"System32\WindowsPowerShell\v1.0\powershell.exe")
 
 
+def _escribir_mdb(tabla, cols, csv_bytes, numericas, plantilla=None, vaciar=False):
+    """Crea (o copia de la plantilla) un Access 2000 y le inserta las filas del CSV con el motor Jet 4.0 de Windows."""
+    tmp = tempfile.mkdtemp(prefix="swi_")
+    try:
+        ps_path = os.path.join(tmp, "mdb.ps1")
+        csv_path = os.path.join(tmp, "datos.csv")
+        mdb_path = os.path.join(tmp, tabla + ".mdb")
+        with open(ps_path, "w", encoding="utf-8-sig") as fh:
+            fh.write(_PS_MDB)
+        with open(csv_path, "wb") as fh:
+            fh.write(csv_bytes)
+        crear = "1"
+        if plantilla and os.path.exists(plantilla):
+            shutil.copyfile(plantilla, mdb_path)
+            os.chmod(mdb_path, 0o666)       # la plantilla puede venir de solo lectura
+            crear = "0"
+        out = subprocess.run(
+            [_powershell_32(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_path,
+             "-Mdb", mdb_path, "-Csv", csv_path, "-Crear", crear, "-Cols", cols, "-Pct", ",".join(sorted(numericas)),
+             "-Tabla", tabla, "-Vaciar", "1" if (vaciar and crear == "0") else "0"],
+            capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if out.returncode != 0:
+            raise RuntimeError((out.stderr or out.stdout).strip())
+        with open(mdb_path, "rb") as fh:
+            return fh.read()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def generar_mdb(registros, plantilla=None):
     """
     Access 2000 (.mdb) con la tabla SWI. Usa el motor Jet 4.0 que trae Windows (32 bits),
@@ -98,26 +128,29 @@ def generar_mdb(registros, plantilla=None):
     """
     cols = ", ".join(f"[{f}] DOUBLE" if tipo == "P" else f"[{f}] TEXT({largo})"
                      for f, _i, largo, tipo, _r, _g in LAYOUT)
-    tmp = tempfile.mkdtemp(prefix="swi_")
-    try:
-        ps_path = os.path.join(tmp, "mdb.ps1")
-        csv_path = os.path.join(tmp, "datos.csv")
-        mdb_path = os.path.join(tmp, "SWI.mdb")
-        with open(ps_path, "w", encoding="utf-8-sig") as fh:
-            fh.write(_PS_MDB)
-        with open(csv_path, "wb") as fh:
-            fh.write(generar_csv(registros))
-        crear = "1"
-        if plantilla and os.path.exists(plantilla):
-            shutil.copyfile(plantilla, mdb_path)
-            crear = "0"
-        out = subprocess.run(
-            [_powershell_32(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps_path,
-             "-Mdb", mdb_path, "-Csv", csv_path, "-Crear", crear, "-Cols", cols, "-Pct", ",".join(sorted(PCT))],
-            capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        if out.returncode != 0:
-            raise RuntimeError((out.stderr or out.stdout).strip())
-        with open(mdb_path, "rb") as fh:
-            return fh.read()
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+    return _escribir_mdb("SWI", cols, generar_csv(registros), PCT, plantilla)
+
+
+# ------------------------------------------------------------------ archivo ISRC de BO
+# Estructura tomada de la tabla ISRC del ejemplo oficial "BO - ISRC - SAMPLE - VER 1.4.MDB".
+ISRC_LAYOUT = [("Songcode", 14), ("SongTitle", 100), ("SongOwners", 100), ("ISRC", 15),
+               ("ReleasePerformer", 100), ("ISRC_Share", None), ("Notes", 100)]
+ISRC_FIELDS = [c for c, _ in ISRC_LAYOUT]
+
+
+def generar_csv_isrc(registros):
+    buf = io.StringIO()
+    w = csv.writer(buf, delimiter=",", lineterminator="\r\n", quoting=csv.QUOTE_MINIMAL)
+    w.writerow(ISRC_FIELDS)
+    for r in registros:
+        w.writerow([r.get(c, "") or "" for c in ISRC_FIELDS])
+    return buf.getvalue().rstrip("\r\n").encode("utf-8-sig")
+
+
+def generar_mdb_isrc(registros, plantilla=None):
+    """
+    Access (.mdb) con la tabla ISRC para cargar a BO. Con la plantilla oficial se copia el archivo,
+    se borran sus filas de ejemplo y se insertan las nuestras; sin ella se crea la misma tabla.
+    """
+    cols = ", ".join(f"[{c}] DECIMAL(10,2)" if largo is None else f"[{c}] TEXT({largo})" for c, largo in ISRC_LAYOUT)
+    return _escribir_mdb("ISRC", cols, generar_csv_isrc(registros), {"ISRC_Share"}, plantilla, vaciar=True)

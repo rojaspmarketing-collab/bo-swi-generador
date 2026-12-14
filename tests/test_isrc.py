@@ -118,6 +118,51 @@ class TestArchivo(unittest.TestCase):
         self.assertEqual(ws.max_row, 4)
 
 
+class TestArchivoBO(unittest.TestCase):
+    FILAS = [
+        ["DF1", "Mala", "Giblack", "ESA012173678", "Mala", "Giblack", "3:06", "u", isrc.OK, ""],
+        ["DF1", "Mala", "Giblack", "FR0000000001", "Mala - En Vivo", "El Imperio, Giblack", "4:00", "u", isrc.OK, ""],
+        ["DF3", "Viva La Vida", "Giblack", "COAF42391122", "Vive La Vida", "Giblack", "4:01", "u", isrc.REV, "x"],
+        ["DF2", "El Trofeo", "Giblack", "", "", "", "", "", isrc.NO, "x"],
+    ]
+    SWI = [["SONG_CODE", "SONG_TITLE", "PERFORMER_NAME", "WRITER_LAST_NAME", "WRITER_FIRST_NAME"],
+           ["DF1", "Mala", "Giblack", "Alvarez Serna", "Gustavo Andres"],
+           ["DF1", "Mala", "Giblack", "Perez", "Juan"],
+           ["DF3", "Viva La Vida", "Giblack", "WRITER UNKNOWN", ""],
+           ["DF3", "Viva La Vida", "Giblack", "Alvarez Serna", "Gustavo Andres"]]
+
+    def test_autores_como_el_ejemplo_de_bo(self):
+        a = isrc.autores_de_filas(self.SWI)
+        self.assertEqual(a[("DF1", "Mala")], "ALVAREZ SERNA GUSTAVO ANDRES / PEREZ JUAN")
+        self.assertEqual(a[("DF3", "Viva La Vida")], "ALVAREZ SERNA GUSTAVO ANDRES")
+
+    def test_por_defecto_solo_asociados(self):
+        regs, avisos = isrc.registros_bo(self.FILAS, isrc.autores_de_filas(self.SWI))
+        self.assertEqual([r["ISRC"] for r in regs], ["ESA012173678", "FR0000000001"])
+        self.assertEqual(regs[0], {"Songcode": "DF1", "SongTitle": "MALA",
+                                   "SongOwners": "ALVAREZ SERNA GUSTAVO ANDRES / PEREZ JUAN", "ISRC": "ESA012173678",
+                                   "ReleasePerformer": "GIBLACK", "ISRC_Share": "100.00", "Notes": ""})
+        self.assertEqual(avisos, [])
+
+    def test_seleccion_del_usuario_incluye_por_confirmar(self):
+        regs, _ = isrc.registros_bo(self.FILAS, {}, [0, 2, 3])
+        self.assertEqual([r["ISRC"] for r in regs], ["ESA012173678", "COAF42391122"])
+
+    def test_csv_con_las_columnas_del_ejemplo(self):
+        from swi.escritores import generar_csv_isrc, ISRC_FIELDS
+        regs, _ = isrc.registros_bo(self.FILAS, {})
+        lineas = generar_csv_isrc(regs).decode("utf-8-sig").split("\r\n")
+        self.assertEqual(lineas[0], "Songcode,SongTitle,SongOwners,ISRC,ReleasePerformer,ISRC_Share,Notes")
+        self.assertEqual(len(lineas), 3)
+        self.assertEqual(ISRC_FIELDS[3], "ISRC")
+
+    @unittest.skipUnless(os.name == "nt", "MDB solo en Windows")
+    def test_mdb_isrc(self):
+        from swi.escritores import generar_mdb_isrc
+        regs, _ = isrc.registros_bo(self.FILAS, {})
+        self.assertGreater(len(generar_mdb_isrc(regs)), 1000)
+
+
 class TestServidor(unittest.TestCase):
     def test_flujo_completo_con_spotify_simulado(self):
         import app
@@ -137,6 +182,9 @@ class TestServidor(unittest.TestCase):
             self.assertIsNone(e["error"])
             self.assertEqual(e["resumen"]["isrc"], 2)
             self.assertIn("obras - ISRC.xlsx", app.TRABAJOS[d["job"]]["archivos"])
+            r = app.generar_isrc_bo({"job": d["job"]})
+            self.assertEqual(r["registros"], 2)
+            self.assertIn("obras - ISRC BO.csv", app.TRABAJOS[d["job"]]["archivos"])
         finally:
             isrc.leer_credenciales, isrc.Spotify = viejo
 

@@ -234,6 +234,53 @@ def obras_de_filas(filas):
     return list(obras.values())
 
 
+def autores_de_filas(filas):
+    """{(codigo, titulo): 'APELLIDO NOMBRE / APELLIDO NOMBRE'} a partir del SWI; vacio si el archivo no trae autores."""
+    filas = [f for f in filas if any((c or "").strip() for c in f)]
+    for i, f in enumerate(filas[:15]):
+        ct, cl = _col(f, "songtitle", "obra", "titulo", "title", "cancion"), _col(f, "writerlastname")
+        if ct is None or cl is None:
+            continue
+        cc, cn = _col(f, "songcode", "codigo", "codigointerno", "code"), _col(f, "writerfirstname")
+        val = lambda g, c: (g[c] if c is not None and c < len(g) else "").strip()
+        autores = OrderedDict()
+        for g in filas[i + 1:]:
+            nombre = " ".join(x for x in (val(g, cl), val(g, cn)) if x).upper()
+            lista = autores.setdefault((val(g, cc), val(g, ct)), [])
+            if nombre and "UNKNOWN" not in nombre and nombre not in lista:
+                lista.append(nombre)
+        return {k: " / ".join(v) for k, v in autores.items()}
+    return {}
+
+
+def registros_bo(filas, autores=None, indices=None):
+    """
+    Filas para la tabla ISRC de BO. Sin 'indices' van solo las coincidencias exactas (Asociado);
+    las 'Por confirmar' entran unicamente si el usuario las marca.
+    Devuelve (registros, avisos).
+    """
+    autores = autores or {}
+    elegidas = [f for i, f in enumerate(filas) if f[3] and (f[8] == OK if indices is None else i in set(indices))]
+    registros, avisos, vistos = [], [], set()
+    for f in elegidas:
+        cod, tit, isrc_ = f[0], f[1], f[3]
+        if (cod, isrc_) in vistos:
+            continue
+        vistos.add((cod, isrc_))
+        if not cod:
+            avisos.append(f"«{tit}» no tiene código de obra (Songcode); BO lo necesita para asociar el ISRC.")
+        elif len(cod) > 14:
+            avisos.append(f"El código {cod} tiene más de 14 caracteres, el máximo de Songcode.")
+        if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{3}\d{7}", isrc_):
+            avisos.append(f"El ISRC {isrc_} de «{tit}» no tiene el formato de 12 caracteres.")
+        registros.append({"Songcode": cod[:14], "SongTitle": tit.upper()[:100],
+                          "SongOwners": autores.get((cod, tit), "")[:100], "ISRC": isrc_,
+                          "ReleasePerformer": (f[5] or f[2]).upper()[:100], "ISRC_Share": "100.00", "Notes": ""})
+    if registros and not any(r["SongOwners"] for r in registros):
+        avisos.append("El archivo no trae autores, así que SongOwners queda vacío.")
+    return registros, avisos
+
+
 def _dur(ms):
     s = round((ms or 0) / 1000)
     return f"{s // 60}:{s % 60:02d}"
