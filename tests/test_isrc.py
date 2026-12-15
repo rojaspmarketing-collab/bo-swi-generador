@@ -263,6 +263,7 @@ class TestServidor(unittest.TestCase):
         viejo = (isrc.leer_credenciales, isrc.Spotify)
         isrc.leer_credenciales = lambda: ("id", "secreto")
         isrc.Spotify = lambda cid, sec: SpotifyFalso(CATALOGO)
+        deezer_real, isrc.Deezer = isrc.Deezer, lambda: None       # las pruebas no salen a internet
         try:
             csv = "SONG_CODE,SONG_TITLE,PERFORMER_NAME\r\nDF1,Mala,Giblack\r\nDF2,El Trofeo,Giblack\r\n"
             d = app.iniciar_isrc("obras.csv", csv.encode("utf-8"))
@@ -297,6 +298,7 @@ class TestServidor(unittest.TestCase):
             self.assertIn("obras - ISRC BO.csv", app.TRABAJOS[r["job"]]["archivos"])
         finally:
             isrc.leer_credenciales, isrc.Spotify = viejo
+            isrc.Deezer = deezer_real
 
     def test_sin_credenciales_avisa(self):
         import app
