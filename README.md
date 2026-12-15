@@ -130,3 +130,10 @@ Cada búsqueda queda guardada en su carpeta de `salida/` (archivo `busqueda.json
 revisó: decisiones, ISRC quitados y los agregados a mano. En **Asociar ISRC a las obras** aparece la lista
 *Continuar una búsqueda ya hecha*, con el estado de cada una (falta revisar, falta generar, archivo generado).
 Retomarla no vuelve a consultar Spotify.
+
+### Si Spotify corta la búsqueda
+
+Spotify limita cuántas consultas puede hacer una app. Para no llegar al límite, el programa hace una consulta
+cada 0,7 segundos (unas 800 obras toman cerca de 15 minutos) y deja de consultar una obra en cuanto encuentra
+una coincidencia exacta. El avance se guarda obra por obra: si Spotify pausa la app o se cierra el programa,
+la búsqueda aparece como *sin terminar* en la lista y **Reanudar la búsqueda** sigue desde la obra en que quedó.

@@ -118,6 +118,32 @@ class TestArchivo(unittest.TestCase):
         self.assertEqual(ws.max_row, 4)
 
 
+class TestReanudar(unittest.TestCase):
+    def test_guarda_tras_cada_obra_y_retoma_sin_repetir(self):
+        class Corta(SpotifyFalso):
+            def buscar(self, q):
+                if "Tercera" in q and not self.ya:
+                    raise isrc.EsperaSpotify(3600)
+                return super().buscar(q)
+        obras = [("A", "Mala", "Giblack"), ("B", "El Trofeo", "Giblack"), ("C", "Tercera", "Giblack")]
+        sp, guardado = Corta(CATALOGO), {}
+        sp.ya = False
+        with self.assertRaises(isrc.EsperaSpotify) as ctx:
+            isrc.buscar_isrc(obras, sp, guardar=lambda f, h: guardado.update(filas=list(f), hechas=h))
+        self.assertIn("1 h", str(ctx.exception))
+        self.assertEqual(guardado["hechas"], 2)                 # las dos primeras quedaron guardadas
+        antes = len(sp.consultas)
+        sp.ya = True
+        filas = isrc.buscar_isrc(obras, sp, filas=guardado["filas"], desde=guardado["hechas"])
+        self.assertEqual([f[0] for f in filas], ["A", "A", "B", "C"])
+        self.assertTrue(all("Mala" not in q and "Trofeo" not in q for q in sp.consultas[antes:]))   # no repite
+
+    def test_una_consulta_basta_si_hay_coincidencia_exacta(self):
+        sp = SpotifyFalso(CATALOGO)
+        isrc.buscar_obra(sp, "A", "Mala", "Giblack")
+        self.assertEqual(len(sp.consultas), 1)
+
+
 class TestArchivoBO(unittest.TestCase):
     FILAS = [
         ["DF1", "Mala", "Giblack", "ESA012173678", "Mala", "Giblack", "3:06", "u", isrc.OK, ""],
@@ -199,6 +225,7 @@ class TestServidor(unittest.TestCase):
             self.assertEqual((r["registros"], r["obras"]), (2, 2))
             with self.assertRaises(ValueError):
                 app.generar_isrc_bo({"job": d["job"], "filas": [0], "manuales": [{"titulo": "X", "isrc": "malo"}]})
+            self.assertFalse(app.historial_isrc()[0]["incompleta"])
             # la busqueda y su revision quedan guardadas y se pueden retomar
             app.guardar_revision({"job": d["job"], "revision": {"decision": {"0": True}, "quitar": [1],
                                   "manuales": [{"codigo": "DF2", "titulo": "El Trofeo", "isrc": "COF012600999"}]}})
@@ -224,6 +251,48 @@ class TestServidor(unittest.TestCase):
                 app.iniciar_isrc("obras.csv", b"SONG_TITLE,PERFORMER_NAME\r\nMala,Giblack\r\n")
         finally:
             isrc.leer_credenciales = viejo
+
+
+class TestServidorPausa(unittest.TestCase):
+    def test_spotify_corta_y_se_reanuda_desde_el_historial(self):
+        import app
+        import tempfile
+        app.SALIDA = tempfile.mkdtemp()
+        corte = {"activo": True}
+
+        class Corta(SpotifyFalso):
+            def buscar(self, q):
+                if corte["activo"] and "Trofeo" in q:
+                    raise isrc.EsperaSpotify(7200)
+                return super().buscar(q)
+        viejo = (isrc.leer_credenciales, isrc.Spotify)
+        isrc.leer_credenciales = lambda: ("id", "secreto")
+        isrc.Spotify = lambda cid, sec: Corta(CATALOGO)
+
+        def esperar(job):
+            e = app.BUSQUEDAS[job]
+            for _ in range(200):
+                if e["listo"]:
+                    return e
+                time.sleep(0.05)
+        try:
+            csv = "SONG_CODE,SONG_TITLE,PERFORMER_NAME\r\nDF1,Mala,Giblack\r\nDF2,El Trofeo,Giblack\r\n"
+            e = esperar(app.iniciar_isrc("obras.csv", csv.encode("utf-8"))["job"])
+            self.assertIn("Quedó en la obra 1 de 2", e["error"])
+            h = app.historial_isrc()[0]
+            self.assertTrue(h["incompleta"])
+            self.assertEqual((h["hechas"], h["total"]), (1, 2))
+            self.assertTrue(h["pausa"])
+            with self.assertRaises(ValueError):
+                app.abrir_busqueda({"id": h["id"]})
+            corte["activo"] = False
+            e = esperar(app.reanudar_busqueda({"id": h["id"]})["job"])
+            self.assertIsNone(e["error"])
+            self.assertEqual(e["resumen"]["obras"], 2)
+            h = app.historial_isrc()
+            self.assertEqual((len(h), h[0]["incompleta"]), (1, False))
+        finally:
+            isrc.leer_credenciales, isrc.Spotify = viejo
 
 
 if __name__ == "__main__":

@@ -257,6 +257,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
       <div class="spin"></div><div id="isrcTxt">Buscando…</div>
       <progress id="isrcBar" value="0" max="1" style="width:min(420px,90%);margin-top:12px"></progress>
     </div>
+    <div id="isrcAviso" style="margin-top:14px"></div>
     <div id="isrcHist"></div>
     <section id="isrcRes" style="display:none;margin-top:18px">
       <div id="isrcCual" class="ayuda" style="margin-bottom:8px"></div>
@@ -629,27 +630,34 @@ inpI.onchange = () => inpI.files[0] && buscarIsrc(inpI.files[0]);
 ["dragleave","drop"].forEach(ev => dropI.addEventListener(ev, e => { e.preventDefault(); dropI.classList.remove("over"); }));
 dropI.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) buscarIsrc(f); });
 
-async function buscarIsrc(f){
+async function seguirBusqueda(pedir, nombre){     // lanza (o reanuda) una busqueda y sigue su avance
   $("#isrcRes").style.display = "none"; $("#isrcBusy").style.display = "block";
   delete $("#isrcDesc").dataset.hecho;
-  $("#isrcTxt").textContent = "Leyendo el archivo…"; $("#isrcBar").value = 0;
+  $("#isrcTxt").textContent = "Preparando…"; $("#isrcBar").value = 0;
   try{
-    const r = await fetch("/api/isrc", {method:"POST", body:f, headers:{"X-Filename": encodeURIComponent(f.name)}});
-    const d = await r.json();
+    const d = await (await pedir()).json();
     if (d.error) throw new Error(d.error);
     let e;
     do {
-      await new Promise(ok => setTimeout(ok, 700));
+      await new Promise(ok => setTimeout(ok, 900));
       e = await (await fetch("/api/isrc/estado/" + d.job)).json();
       $("#isrcBar").max = e.total || 1; $("#isrcBar").value = e.hecho || 0;
-      $("#isrcTxt").textContent = `Buscando ${Math.min((e.hecho||0)+1, e.total||1)} de ${e.total||"?"}: ${e.obra||""}`;
+      const falta = Math.ceil(((e.total||0) - (e.hecho||0)) * 1.2 / 60);
+      $("#isrcTxt").textContent = `Buscando ${Math.min((e.hecho||0)+1, e.total||1)} de ${e.total||"?"}: ${e.obra||""}` + (falta > 1 ? ` · faltan unos ${falta} min` : "");
     } while (!e.listo);
     if (e.error) throw new Error(e.error);
-    e.nombre = f.name;
-    pintarIsrc(d.job, e);
-    pintarHistorial();
-  }catch(err){ toast(err.message || "No se pudo buscar"); revisarIsrc(); }
-  finally{ $("#isrcBusy").style.display = "none"; inpI.value = ""; }
+    if (nombre) e.nombre = nombre;
+    pintarIsrc(d.job, e, e.revision);
+  }catch(err){ $("#isrcAviso").innerHTML = `<div class="banner bad"><div><h3>La búsqueda se detuvo</h3><p>${esc(err.message || "No se pudo buscar")}</p></div></div>`; revisarIsrc(); }
+  finally{ $("#isrcBusy").style.display = "none"; inpI.value = ""; pintarHistorial(); }
+}
+function buscarIsrc(f){
+  $("#isrcAviso").innerHTML = "";
+  return seguirBusqueda(() => fetch("/api/isrc", {method:"POST", body:f, headers:{"X-Filename": encodeURIComponent(f.name)}}), f.name);
+}
+function reanudarBusqueda(id){
+  $("#isrcAviso").innerHTML = "";
+  return seguirBusqueda(() => fetch("/api/isrc/reanudar", {method:"POST", body:JSON.stringify({id})}));
 }
 
 // Revision despues de buscar: primero lo dudoso, luego lo que falta, al final lo que ya esta listo.
@@ -668,11 +676,12 @@ async function pintarHistorial(){
   $("#isrcHist").innerHTML = !h.length ? "" : `<div class="bloque" style="margin-top:14px"><h3>Continuar una búsqueda ya hecha</h3>
     <p class="ayuda">Las búsquedas quedan guardadas con lo que ya revisaste. No hay que volver a consultar Spotify.</p>
     ${h.map(x => { const r = x.resumen;
-      const estado = x.pendientes ? `<b style="color:var(--warn)">Falta revisar ${x.pendientes}</b>`
+      const estado = x.incompleta ? `<b style="color:var(--err)">Búsqueda sin terminar: ${x.hechas} de ${x.total} obras</b>${x.pausa ? " · Spotify pidió esperar hasta " + esc(x.pausa.slice(11)) : ""}`
+                   : x.pendientes ? `<b style="color:var(--warn)">Falta revisar ${x.pendientes}</b>`
                    : x.generado ? `<b style="color:var(--ok)">Archivo para BO generado el ${esc(x.generado)}</b>`
                    : `<b style="color:var(--info)">Revisada, falta generar el archivo para BO</b>`;
       return `<div class="hist"><div><b>${esc(x.nombre)}</b><br><small style="color:var(--ink-2)">${esc(x.fecha)} · ${r.isrc} ISRC para ${r.obras_ok + r.obras_revisar} de ${r.obras} obras · ${estado}</small></div>
-        <button class="btn" onclick="abrirBusqueda('${esc(x.id).replace(/'/g, "\\'")}')">${x.pendientes ? "Continuar la revisión" : x.generado ? "Abrir" : "Generar el archivo"}</button></div>`; }).join("")}</div>`;
+        <button class="btn${x.incompleta ? " primary" : ""}" onclick="${x.incompleta ? "reanudarBusqueda" : "abrirBusqueda"}('${esc(x.id).replace(/'/g, "\\'")}')">${x.incompleta ? "Reanudar la búsqueda" : x.pendientes ? "Continuar la revisión" : x.generado ? "Abrir" : "Generar el archivo"}</button></div>`; }).join("")}</div>`;
 }
 
 async function abrirBusqueda(id){

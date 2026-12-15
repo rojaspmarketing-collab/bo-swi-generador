@@ -12,6 +12,7 @@ import re
 import socket
 import sys
 import threading
+import time
 import traceback
 import uuid
 import webbrowser
@@ -198,6 +199,7 @@ REVISION_VACIA = {"decision": {}, "quitar": [], "manuales": []}
 def guardar_busqueda(t):
     """Deja en la carpeta de la busqueda todo lo necesario para retomarla sin volver a consultar Spotify."""
     datos = {"nombre": t["nombre"], "fecha": t["fecha"], "base": t["base"], "filas": t["filas"],
+             "obras": t.get("obras"), "hechas": t.get("hechas"), "pausa": t.get("pausa", ""),
              "autores": [[c, ti, a] for (c, ti), a in t["autores"].items()],
              "revision": t.get("revision") or dict(REVISION_VACIA), "generado": t.get("generado", "")}
     tmp = os.path.join(t["carpeta"], ARCHIVO_BUSQUEDA + ".tmp")
@@ -225,7 +227,11 @@ def historial_isrc():
             continue
         try:
             d = _leer_busqueda(carpeta)
+            total = len(d.get("obras") or [])
+            falta = total and (d.get("hechas") or 0) < total
             lista.append({"id": nombre, "nombre": d["nombre"], "fecha": d["fecha"], "resumen": isrc.resumen(d["filas"]),
+                          "incompleta": bool(falta), "hechas": d.get("hechas") or 0, "total": total,
+                          "pausa": d.get("pausa", "") if falta else "",
                           "pendientes": _pendientes(d["filas"], d.get("revision") or {}),
                           "manuales": len((d.get("revision") or {}).get("manuales") or []),
                           "generado": d.get("generado", "")})
@@ -241,6 +247,8 @@ def abrir_busqueda(pedido):
     if not nombre or not os.path.exists(os.path.join(carpeta, ARCHIVO_BUSQUEDA)):
         raise ValueError("Esa búsqueda ya no está en la carpeta de salida")
     d = _leer_busqueda(carpeta)
+    if d.get("obras") and (d.get("hechas") or 0) < len(d["obras"]):
+        raise ValueError("Esa búsqueda no terminó. Usa «Reanudar la búsqueda» para completarla.")
     archivos = OrderedDict()
     for n in sorted(os.listdir(carpeta)):
         if n.lower().endswith((".xlsx", ".mdb", ".csv")):
@@ -267,46 +275,94 @@ def guardar_revision(pedido):
     return {"ok": True}
 
 
-def iniciar_isrc(nombre, contenido):
+def _credenciales():
     cid, secreto = isrc.leer_credenciales()
     if not cid:
         raise ValueError("Faltan las credenciales de Spotify. Crea el archivo .env (mira .env.ejemplo) "
                          "y vuelve a abrir el programa.")
-    tabla = leer_archivo(nombre, contenido)
-    obras = isrc.obras_de_filas(tabla)
-    autores = isrc.autores_de_filas(tabla)
-    if not obras:
-        raise ValueError("El archivo no tiene obras")
+    return cid, secreto
+
+
+def _lanzar_busqueda(t):
+    """Corre (o retoma) la busqueda de t en un hilo. El avance se guarda en disco tras cada obra."""
+    cid, secreto = _credenciales()
+    obras = [tuple(o) for o in t["obras"]]
     job = uuid.uuid4().hex[:12]
-    estado = BUSQUEDAS[job] = {"listo": False, "error": None, "hecho": 0, "total": len(obras), "obra": ""}
+    estado = BUSQUEDAS[job] = {"listo": False, "error": None, "hecho": t["hechas"], "total": len(obras), "obra": ""}
 
     def avance(i, n, titulo):
         estado.update(hecho=i - 1, obra=titulo)
 
+    def guardar(filas, hechas):
+        t.update(filas=filas, hechas=hechas)
+        if hechas % 5 == 0 or hechas == len(obras):
+            guardar_busqueda(t)
+
     def trabajar():
         try:
-            filas = isrc.buscar_isrc(obras, isrc.Spotify(cid, secreto), avance)
-            base = nombre_base(nombre) + " - ISRC"
+            t["pausa"] = ""
+            filas = isrc.buscar_isrc(obras, isrc.Spotify(cid, secreto), avance, t["filas"], t["hechas"], guardar)
+            base = t["base"]
             archivos = OrderedDict([(base + ".xlsx", isrc.generar_excel(filas))])
-            carpeta = os.path.join(SALIDA, f"{datetime.now():%Y-%m-%d_%H%M%S} {base}")
-            os.makedirs(carpeta, exist_ok=True)
             for n, datos in archivos.items():
-                with open(os.path.join(carpeta, n), "wb") as fh:
+                with open(os.path.join(t["carpeta"], n), "wb") as fh:
                     fh.write(datos)
-            TRABAJOS[job] = {"carpeta": carpeta, "archivos": archivos, "base": base, "nombre": nombre,
-                             "fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "filas": filas, "autores": autores,
-                             "revision": dict(REVISION_VACIA), "generado": ""}
-            guardar_busqueda(TRABAJOS[job])
-            estado.update(hecho=len(obras), listo=True, carpeta=carpeta, archivo=base + ".xlsx",
-                          columnas=isrc.COLUMNAS, filas=filas, resumen=isrc.resumen(filas))
+            t.update(archivos=archivos, filas=filas, hechas=len(obras))
+            guardar_busqueda(t)
+            TRABAJOS[job] = t
+            estado.update(hecho=len(obras), listo=True, carpeta=t["carpeta"], archivo=base + ".xlsx", nombre=t["nombre"],
+                          fecha=t["fecha"], columnas=isrc.COLUMNAS, filas=filas, resumen=isrc.resumen(filas),
+                          revision=t["revision"])
         except isrc.ErrorSpotify as e:
-            estado.update(listo=True, error=str(e))
+            quedo = f" Quedó en la obra {t['hechas']} de {len(obras)} y el avance está guardado: "
+            if isinstance(e, isrc.EsperaSpotify):
+                hasta = datetime.fromtimestamp(time.time() + e.segundos)
+                t["pausa"] = f"{hasta:%Y-%m-%d %H:%M}"
+                quedo += f"reanúdala después de las {hasta:%H:%M} desde «Continuar una búsqueda ya hecha»."
+            else:
+                quedo += "reanúdala desde «Continuar una búsqueda ya hecha»."
+            guardar_busqueda(t)
+            estado.update(listo=True, error=str(e) + quedo)
         except Exception as e:
             traceback.print_exc()
-            estado.update(listo=True, error="Falló la búsqueda: " + str(e))
+            guardar_busqueda(t)
+            estado.update(listo=True, error="Falló la búsqueda: " + str(e) + ". El avance quedó guardado.")
 
     threading.Thread(target=trabajar, daemon=True).start()
-    return {"job": job, "total": len(obras)}
+    return {"job": job, "total": len(obras), "hecho": t["hechas"]}
+
+
+def iniciar_isrc(nombre, contenido):
+    _credenciales()
+    tabla = leer_archivo(nombre, contenido)
+    obras = isrc.obras_de_filas(tabla)
+    if not obras:
+        raise ValueError("El archivo no tiene obras")
+    base = nombre_base(nombre) + " - ISRC"
+    carpeta = os.path.join(SALIDA, f"{datetime.now():%Y-%m-%d_%H%M%S} {base}")
+    os.makedirs(carpeta, exist_ok=True)
+    t = {"carpeta": carpeta, "archivos": OrderedDict(), "base": base, "nombre": nombre,
+         "fecha": f"{datetime.now():%Y-%m-%d %H:%M}", "filas": [], "autores": isrc.autores_de_filas(tabla),
+         "obras": [list(o) for o in obras], "hechas": 0, "pausa": "",
+         "revision": dict(REVISION_VACIA), "generado": ""}
+    guardar_busqueda(t)             # desde el primer momento: si algo corta, se puede retomar
+    return _lanzar_busqueda(t)
+
+
+def reanudar_busqueda(pedido):
+    """Continua una busqueda que Spotify o un cierre del programa dejaron a medias."""
+    nombre = os.path.basename(str(pedido.get("id") or ""))
+    carpeta = os.path.join(SALIDA, nombre)
+    if not nombre or not os.path.exists(os.path.join(carpeta, ARCHIVO_BUSQUEDA)):
+        raise ValueError("Esa búsqueda ya no está en la carpeta de salida")
+    d = _leer_busqueda(carpeta)
+    if not d.get("obras"):
+        raise ValueError("Esa búsqueda no se puede reanudar; vuelve a subir el archivo")
+    t = {"carpeta": carpeta, "archivos": OrderedDict(), "base": d["base"], "nombre": d["nombre"], "fecha": d["fecha"],
+         "filas": d["filas"], "autores": {(c, ti): a for c, ti, a in d["autores"]}, "obras": d["obras"],
+         "hechas": d.get("hechas") or 0, "pausa": "", "revision": d.get("revision") or dict(REVISION_VACIA),
+         "generado": d.get("generado", "")}
+    return _lanzar_busqueda(t)
 
 
 def generar_isrc_bo(pedido):
@@ -448,9 +504,10 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(iniciar_isrc(nombre, self._leer_cuerpo()))
                 except ValueError as e:
                     self._json({"error": str(e)}, 400)
-            elif ruta in ("/api/isrc/abrir", "/api/isrc/revision"):
+            elif ruta in ("/api/isrc/abrir", "/api/isrc/revision", "/api/isrc/reanudar"):
                 try:
-                    f = abrir_busqueda if ruta.endswith("abrir") else guardar_revision
+                    f = {"abrir": abrir_busqueda, "revision": guardar_revision,
+                         "reanudar": reanudar_busqueda}[ruta.rsplit("/", 1)[-1]]
                     self._json(f(json.loads(self._leer_cuerpo() or b"{}")))
                 except ValueError as e:
                     self._json({"error": str(e)}, 400)

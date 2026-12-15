@@ -45,6 +45,18 @@ class ErrorSpotify(Exception):
     pass
 
 
+class EsperaSpotify(ErrorSpotify):
+    """Spotify bloqueo temporalmente la app por exceso de consultas (429 con espera larga)."""
+    def __init__(self, segundos):
+        self.segundos = int(segundos)
+        h, m = divmod(max(self.segundos, 60) // 60, 60)
+        super().__init__("Spotify pausó las consultas de esta app por " +
+                         (f"{h} h {m} min" if h else f"{m} min") + ".")
+
+
+PAUSA = 0.7     # segundos entre consultas: 781 obras toman ~15 min, pero Spotify no bloquea la app
+
+
 # ------------------------------------------------------------------ coincidencia
 def norm(s):
     s = unicodedata.normalize("NFD", s or "")
@@ -137,6 +149,7 @@ def leer_credenciales():
 class Spotify:
     def __init__(self, cid, secreto):
         self.cid, self.secreto, self.token, self.vence = cid, secreto, None, 0
+        self.pausa, self._ultima = PAUSA, 0.0
 
     def _pedir(self, req):
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -165,15 +178,19 @@ class Spotify:
         url = "https://api.spotify.com/v1" + ruta + ("?" + urllib.parse.urlencode(params) if params else "")
         for intento in range(6):
             self._auth()
+            falta = self.pausa - (time.time() - self._ultima)      # nunca mas de una consulta cada 'pausa' segundos
+            if falta > 0:
+                time.sleep(falta)
+            self._ultima = time.time()
             try:
                 return self._pedir(urllib.request.Request(url, headers={"Authorization": "Bearer " + self.token}))
             except urllib.error.HTTPError as e:
                 if e.code == 429:
                     espera = int(e.headers.get("Retry-After") or 5) + 1
-                    if espera > 120:
-                        raise ErrorSpotify(f"Spotify pide esperar {espera // 60} min (cuota agotada). "
-                                           "Vuelve a intentar más tarde.")
+                    if espera > 60:
+                        raise EsperaSpotify(espera)
                     time.sleep(espera)
+                    self.pausa = min(self.pausa * 1.5, 3)       # Spotify aviso: ir mas despacio el resto del lote
                 elif e.code == 401:
                     self.token = None
                 elif e.code in (500, 502, 503, 504):
@@ -309,7 +326,7 @@ def _dur(ms):
     return f"{s // 60}:{s % 60:02d}"
 
 
-def buscar_obra(sp, codigo, obra, interprete, pausa=0.15):
+def buscar_obra(sp, codigo, obra, interprete, pausa=0):
     """Filas del reporte para una obra: una por ISRC distinto, o una sola 'No encontrada'."""
     if not interprete:
         return [[codigo, obra, "", "", "", "", "", "", NO, "La obra no trae intérprete en el archivo"]]
@@ -325,7 +342,7 @@ def buscar_obra(sp, codigo, obra, interprete, pausa=0.15):
             c = clasificar(obra, interprete, t)
             if c:
                 cands.append((c, t))
-        if sum(1 for c, _ in cands if c[0] == OK) >= 3:
+        if any(c[0] == OK for c, _ in cands):      # ya hay coincidencia exacta: no gastar mas consultas
             break
         if pausa:
             time.sleep(pausa)
@@ -356,12 +373,20 @@ def buscar_obra(sp, codigo, obra, interprete, pausa=0.15):
     return filas
 
 
-def buscar_isrc(obras, sp, progreso=None):
-    filas = []
+def buscar_isrc(obras, sp, progreso=None, filas=None, desde=0, guardar=None):
+    """
+    Busca obra por obra. 'filas' y 'desde' permiten retomar una busqueda interrumpida;
+    'guardar(filas, hechas)' se llama tras cada obra para no perder el avance si Spotify corta.
+    """
+    filas = filas if filas is not None else []
     for i, (cod, tit, art) in enumerate(obras, 1):
+        if i <= desde:
+            continue
         if progreso:
             progreso(i, len(obras), tit)
-        filas += buscar_obra(sp, cod, tit, art)
+        filas += buscar_obra(sp, cod, tit, art)     # si falla, esta obra no queda a medias
+        if guardar:
+            guardar(filas, i)
     return filas
 
 
