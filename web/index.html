@@ -194,7 +194,7 @@ footer{color:var(--ink-3);font-size:12.5px;text-align:center;margin-top:30px}
   <div class="modos">
     <button class="modo on" data-m="form">Documentar obras una por una<small>Formulario: eliges autores y editorial una vez y solo cambias la obra. Genera el archivo de obras para BO</small></button>
     <button class="modo" data-m="masivo">Documentar obras desde un Excel<small>Subes un Excel con muchas obras ya listas. Genera el archivo de obras para BO</small></button>
-    <button class="modo" data-m="isrc">Asociar ISRC a las obras<small>Busca los ISRC en Spotify, los revisas y genera el archivo de ISRC para BO</small></button>
+    <button class="modo" data-m="isrc">Asociar ISRC a las obras<small>Busca los ISRC en Spotify y Deezer, los revisas y genera el archivo de ISRC para BO</small></button>
   </div>
 
   <div id="mForm">
@@ -620,7 +620,7 @@ async function revisarIsrc(){
   const c = await (await fetch("/api/isrc/config")).json(), f = $("#isrcFalta");
   f.style.display = c.configurado ? "none" : "";
   f.className = "banner bad";
-  f.innerHTML = `<div><h3>Faltan las credenciales de Spotify</h3><p>En la carpeta del programa copia <b>.env.ejemplo</b> como <b>.env</b>, pon ahí el Client ID y el Client Secret de tu app de Spotify, y vuelve a abrir el programa.</p></div>`;
+  f.innerHTML = `<div><h3>Sin credenciales de Spotify: se buscará solo en Deezer</h3><p>Para buscar también en Spotify: En la carpeta del programa copia <b>.env.ejemplo</b> como <b>.env</b>, pon ahí el Client ID y el Client Secret de tu app de Spotify, y vuelve a abrir el programa.</p></div>`;
 }
 const dropI = $("#dropI"), inpI = $("#fileI");
 dropI.onclick = () => inpI.click();
@@ -647,6 +647,7 @@ async function seguirBusqueda(pedir, nombre){     // lanza (o reanuda) una busqu
     } while (!e.listo);
     if (e.error) throw new Error(e.error);
     if (nombre) e.nombre = nombre;
+    if (e.aviso) $("#isrcAviso").innerHTML = `<div class="banner bad"><div><h3>Spotify está en pausa</h3><p>${esc(e.aviso)}</p></div></div>`;
     pintarIsrc(d.job, e, e.revision);
   }catch(err){ $("#isrcAviso").innerHTML = `<div class="banner bad"><div><h3>La búsqueda se detuvo</h3><p>${esc(err.message || "No se pudo buscar")}</p></div></div>`; revisarIsrc(); }
   finally{ $("#isrcBusy").style.display = "none"; inpI.value = ""; pintarHistorial(); }
@@ -732,7 +733,7 @@ function repintarIsrc(){
   const tarjetas = dudas.map(i => { const f = F[i], d = ISRC.decision[i];
     return `<div class="rev${d === true ? " si" : d === false ? " no" : ""}">
       <div class="rt"><b>${esc(f[1])}</b> <span class="campo">${esc(f[0])}</span><br>
-        <small>En Spotify: ${spot(f)}<br>ISRC ${esc(f[3])} · Motivo: ${esc(f[9])}</small></div>
+        <small>Grabación: ${spot(f)}<br>ISRC ${esc(f[3])} · Motivo: ${esc(f[9])}</small></div>
       <div class="rb"><button class="btn${d === true ? " primary" : ""}" onclick="decidirIsrc(${i}, true)">Sí, es esta obra</button>
         <button class="btn${d === false ? " primary" : ""}" onclick="decidirIsrc(${i}, false)">No es</button></div></div>`; }).join("");
 
@@ -753,7 +754,7 @@ function repintarIsrc(){
   $("#isrcTabla").innerHTML =
     (dudas.length ? `<div class="bloque"><h3>1. ${dudas.length === 1 ? "Revisa esta coincidencia" : "Revisa estas " + dudas.length + " coincidencias"}</h3><p class="ayuda">Son parecidas a la obra pero no idénticas. Abre el enlace, escucha y decide.</p>${tarjetas}</div>` : "")
   + `<div class="bloque"><h3>${dudas.length ? "2" : "1"}. Obras sin ISRC (${sinObras.length})</h3>
-      <p class="ayuda">No encontré una grabación de ese intérprete en Spotify. Si conoces el ISRC, pégalo; si la obra solo está en YouTube, déjala así.</p>
+      <p class="ayuda">No encontré una grabación de ese intérprete en Spotify ni en Deezer. Si conoces el ISRC, pégalo; si la obra solo está en YouTube, déjala así.</p>
       ${faltan ? `<div class="scroll"><table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th></th></tr></thead><tbody>${faltan}</tbody></table></div>` : `<p class="ayuda">Todas las obras tienen al menos un ISRC.</p>`}
       <details style="margin-top:10px"><summary>Agregar un ISRC a otra obra</summary>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">
@@ -763,7 +764,7 @@ function repintarIsrc(){
           <button class="btn" onclick="agregarIsrcLibre()">Agregar</button></div></details>
       ${manuales ? `<h4 style="margin:14px 0 6px">Agregados a mano (${ISRC.manuales.length})</h4><div class="scroll"><table><thead><tr><th>Código</th><th>Obra</th><th>ISRC</th><th>Intérprete</th><th></th></tr></thead><tbody>${manuales}</tbody></table></div>` : ""}</div>`
   + `<div class="bloque"><details><summary><b>${dudas.length ? "3" : "2"}. Coincidencias exactas (${listas.length})</b> · ya van en el archivo; ábrelas solo si quieres quitar alguna</summary>
-      <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Va</th><th>Código</th><th>Obra</th><th>ISRC</th><th>En Spotify</th><th>Nota</th></tr></thead><tbody>${tabla}</tbody></table></div></details></div>`;
+      <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Va</th><th>Código</th><th>Obra</th><th>ISRC</th><th>Grabación</th><th>Nota</th></tr></thead><tbody>${tabla}</tbody></table></div></details></div>`;
 
   if (!$("#isrcDesc").dataset.hecho){
     const ya = ISRC.generado.map(n => `<a class="btn" href="/api/descargar/${ISRC.job}/${encodeURIComponent(n)}">Descargar ${esc(n.split(".").pop().toUpperCase())} ya generado</a>`).join(" ");

@@ -144,6 +144,62 @@ class TestReanudar(unittest.TestCase):
         self.assertEqual(len(sp.consultas), 1)
 
 
+class DeezerFalso(isrc.Deezer):
+    """Deezer con respuestas fijas: la busqueda no trae ISRC ni coautores, el detalle si (como el real)."""
+    def __init__(self, pistas):
+        super().__init__(pausa=0)
+        self.pistas, self.pedidos = {t["id"]: t for t in pistas}, []
+
+    def get(self, ruta, **params):
+        self.pedidos.append(ruta)
+        if ruta == "/search":
+            return {"data": [{k: v for k, v in t.items() if k not in ("isrc", "contributors")} for t in self.pistas.values()]}
+        return self.pistas.get(int(ruta.rsplit("/", 1)[-1]), {})
+
+
+DZ = [{"id": 11, "title": "El Trofeo", "artist": {"name": "Giblack"}, "contributors": [{"name": "Giblack"}],
+       "isrc": "COAF42100001", "duration": 200, "link": "https://www.deezer.com/track/11"},
+      {"id": 12, "title": "El Trofeo", "artist": {"name": "Otro"}, "contributors": [{"name": "Otro"}],
+       "isrc": "US0000000001", "duration": 200, "link": "https://www.deezer.com/track/12"}]
+
+
+class TestDeezer(unittest.TestCase):
+    def test_deezer_solo_pide_el_detalle_de_las_que_coinciden(self):
+        dz = DeezerFalso(DZ)
+        filas = isrc.buscar_obra(dz, "DF2", "El Trofeo", "Giblack")
+        self.assertEqual([(f[3], f[8], f[7]) for f in filas], [("COAF42100001", isrc.OK, "https://www.deezer.com/track/11")])
+        self.assertEqual(dz.pedidos, ["/search", "/track/11"])
+
+    def test_spotify_primero_y_deezer_si_no_encuentra(self):
+        f = isrc.Fuentes(SpotifyFalso(CATALOGO), DeezerFalso(DZ))
+        self.assertEqual(f.buscar_obra("DF1", "Mala", "Giblack")[0][3], "ESA012173678")
+        self.assertEqual(f.deezer.pedidos, [])                              # Spotify la tenia: Deezer ni se consulta
+        r = f.buscar_obra("DF2", "El Trofeo", "Giblack")
+        self.assertEqual((r[0][3], r[0][9]), ("COAF42100001", "Encontrada en Deezer"))
+        r = f.buscar_obra("DF3", "No Existe", "Giblack")
+        self.assertEqual((r[0][8], "ni en Deezer" in r[0][9]), (isrc.NO, True))
+
+    def test_si_spotify_esta_en_pausa_el_lote_sigue_con_deezer(self):
+        class Pausado(SpotifyFalso):
+            def buscar(self, q):
+                self.consultas.append(q)
+                raise isrc.EsperaSpotify(1424 * 60)
+        sp = Pausado(CATALOGO)
+        f = isrc.Fuentes(sp, DeezerFalso(DZ))
+        filas = isrc.buscar_isrc([("DF2", "El Trofeo", "Giblack"), ("DF3", "No Existe", "Giblack")], f)
+        self.assertEqual([x[3] for x in filas], ["COAF42100001", ""])
+        self.assertIn("23 h 44 min", str(f.pausa))
+        self.assertEqual(len(sp.consultas), 1)                              # no vuelve a tocar a Spotify
+        self.assertIn("Spotify estaba en pausa", filas[1][9])
+
+    def test_sin_deezer_la_pausa_de_spotify_detiene_la_busqueda(self):
+        class Pausado(SpotifyFalso):
+            def buscar(self, q):
+                raise isrc.EsperaSpotify(600)
+        with self.assertRaises(isrc.EsperaSpotify):
+            isrc.Fuentes(Pausado(CATALOGO), None).buscar_obra("A", "Mala", "Giblack")
+
+
 class TestArchivoBO(unittest.TestCase):
     FILAS = [
         ["DF1", "Mala", "Giblack", "ESA012173678", "Mala", "Giblack", "3:06", "u", isrc.OK, ""],
@@ -247,8 +303,8 @@ class TestServidor(unittest.TestCase):
         viejo = isrc.leer_credenciales
         isrc.leer_credenciales = lambda: (None, None)
         try:
-            with self.assertRaises(ValueError):
-                app.iniciar_isrc("obras.csv", b"SONG_TITLE,PERFORMER_NAME\r\nMala,Giblack\r\n")
+            self.assertIsNone(app._fuentes().spotify)       # sin credenciales: solo Deezer
+            self.assertIsNotNone(app._fuentes().deezer)
         finally:
             isrc.leer_credenciales = viejo
 
@@ -268,6 +324,7 @@ class TestServidorPausa(unittest.TestCase):
         viejo = (isrc.leer_credenciales, isrc.Spotify)
         isrc.leer_credenciales = lambda: ("id", "secreto")
         isrc.Spotify = lambda cid, sec: Corta(CATALOGO)
+        deezer_real, isrc.Deezer = isrc.Deezer, lambda: None       # sin respaldo: el corte debe pausar la busqueda
 
         def esperar(job):
             e = app.BUSQUEDAS[job]
@@ -293,6 +350,7 @@ class TestServidorPausa(unittest.TestCase):
             self.assertEqual((len(h), h[0]["incompleta"]), (1, False))
         finally:
             isrc.leer_credenciales, isrc.Spotify = viejo
+            isrc.Deezer = deezer_real
 
 
 if __name__ == "__main__":

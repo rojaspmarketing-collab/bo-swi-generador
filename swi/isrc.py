@@ -37,8 +37,8 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _VERSION = (r"en vivo|live|remix|version\w*|versao|aleteo|champeta|emisora|audio animado|"
             r"video oficial|oficial|remaster\w*|radio edit|edit|acustic\w*|feat\.?.*|ft\.?.*")
 
-COLUMNAS = ["SONG_CODE", "SONG_TITLE (obra)", "Artista (archivo)", "ISRC", "Título en Spotify",
-            "Artistas en Spotify", "Duración", "Link Spotify", "Estado", "Nota"]
+COLUMNAS = ["SONG_CODE", "SONG_TITLE (obra)", "Artista (archivo)", "ISRC", "Título de la grabación",
+            "Artistas de la grabación", "Duración", "Link (Spotify o Deezer)", "Estado", "Nota"]
 
 
 class ErrorSpotify(Exception):
@@ -203,6 +203,9 @@ class Spotify:
                 time.sleep(2)
         raise ErrorSpotify("Spotify no respondió después de varios intentos.")
 
+    def armar_consultas(self, base, principal, interprete, obra):
+        return [f'track:"{base}" artist:"{principal}"', f"{principal} {base}", f"{interprete} {obra}"]
+
     def buscar(self, q):
         j = self.get("/search", q=q, type="track", limit=LIMITE_BUSQUEDA)
         return [t for t in (j.get("tracks") or {}).get("items") or [] if t]
@@ -212,6 +215,96 @@ class Spotify:
         if not v:       # la busqueda normalmente ya lo trae; si no, se pide la pista
             v = (self.get("/tracks/" + pista["id"]).get("external_ids") or {}).get("isrc")
         return (v or "").replace("-", "").upper()
+
+
+class Deezer:
+    """
+    Catalogo publico de Deezer (api.deezer.com): no pide credenciales y publica el ISRC de cada grabacion.
+    Es la segunda fuente: se usa cuando Spotify no tiene la grabacion o tiene la app en pausa.
+    Entrega las pistas con la misma forma que Spotify para reutilizar la clasificacion.
+    """
+    nombre = "Deezer"
+
+    def __init__(self, pausa=0.25):
+        self.pausa, self._ultima = pausa, 0.0       # el limite de Deezer es 50 consultas cada 5 segundos
+
+    def get(self, ruta, **params):
+        url = "https://api.deezer.com" + ruta + ("?" + urllib.parse.urlencode(params) if params else "")
+        for intento in range(5):
+            falta = self.pausa - (time.time() - self._ultima)
+            if falta > 0:
+                time.sleep(falta)
+            self._ultima = time.time()
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "bo-swi-generador"}),
+                                            timeout=30) as r:
+                    j = json.loads(r.read().decode("utf-8"))
+            except (urllib.error.URLError, ValueError) as e:
+                if intento == 4:
+                    raise ErrorSpotify(f"No pude conectarme a Deezer ({getattr(e, 'reason', e)}).")
+                time.sleep(2 * (intento + 1))
+                continue
+            err = j.get("error") if isinstance(j, dict) else None
+            if err and err.get("code") == 4:        # cuota: esperar la ventana de 5 segundos
+                time.sleep(5)
+                continue
+            if err:
+                return {}
+            return j
+        return {}
+
+    def armar_consultas(self, base, principal, interprete, obra):
+        return [f'artist:"{principal}" track:"{base}"', f"{principal} {base}"]
+
+    def _pista(self, t):
+        artistas = [c["name"] for c in t.get("contributors") or []] or [(t.get("artist") or {}).get("name", "")]
+        return {"id": str(t["id"]), "name": t.get("title") or "", "artists": [{"name": a} for a in artistas if a],
+                "external_ids": {"isrc": t.get("isrc") or ""}, "duration_ms": (t.get("duration") or 0) * 1000,
+                "external_urls": {"spotify": t.get("link") or ""}}
+
+    def buscar(self, q):
+        j = self.get("/search", q=q, limit=LIMITE_BUSQUEDA)
+        return [self._pista(t) for t in (j.get("data") or []) if t and t.get("id")]
+
+    def isrc(self, pista):
+        v = (pista.get("external_ids") or {}).get("isrc")
+        if not v:       # la busqueda de Deezer no trae el ISRC: se pide la pista (y de paso todos sus artistas)
+            d = self.get("/track/" + pista["id"])
+            if d.get("id"):
+                pista.update(self._pista(d))
+                v = pista["external_ids"]["isrc"]
+        return (v or "").replace("-", "").upper()
+
+
+class Fuentes:
+    """Spotify primero; Deezer si Spotify no encuentra la grabacion o tiene la app en pausa."""
+
+    def __init__(self, spotify=None, deezer=None):
+        self.spotify, self.deezer, self.pausa = spotify, deezer, None
+
+    def buscar_obra(self, codigo, obra, interprete):
+        filas = None
+        if self.spotify and not self.pausa and interprete:
+            try:
+                filas = buscar_obra(self.spotify, codigo, obra, interprete)
+            except EsperaSpotify as e:
+                if not self.deezer:
+                    raise
+                self.pausa = e                      # el resto del lote sigue solo con Deezer
+        if filas and filas[0][8] != NO:
+            return filas
+        if self.deezer and interprete:
+            otras = buscar_obra(self.deezer, codigo, obra, interprete)
+            if otras[0][8] != NO:
+                for f in otras:
+                    f[9] = "; ".join(x for x in (f[9], "Encontrada en Deezer") if x)
+                return otras
+            if filas is None:
+                otras[0][9] = "Sin grabaciones de ese artista con ese título en Deezer (Spotify estaba en pausa)" \
+                    if self.pausa else "Sin grabaciones de ese artista con ese título en Deezer"
+                return otras
+            filas[0][9] = "Sin grabaciones de ese artista con ese título en Spotify ni en Deezer"
+        return filas or buscar_obra(None, codigo, obra, "")
 
 
 # ------------------------------------------------------------------ obras y busqueda
@@ -331,7 +424,9 @@ def buscar_obra(sp, codigo, obra, interprete, pausa=0):
     if not interprete:
         return [[codigo, obra, "", "", "", "", "", "", NO, "La obra no trae intérprete en el archivo"]]
     base, principal = titulo_base(obra), artista_principal(interprete)
+    arma = getattr(sp, "armar_consultas", None)
     consultas = list(OrderedDict.fromkeys(
+        arma(base, principal, interprete, obra) if arma else
         [f'track:"{base}" artist:"{principal}"', f"{principal} {base}", f"{interprete} {obra}"]))
     vistos, cands = set(), []
     for q in consultas:
@@ -366,11 +461,14 @@ def buscar_obra(sp, codigo, obra, interprete, pausa=0):
     filas = []
     for isrc, g in sorted(por_isrc.items(), key=lambda kv: kv[1]["mejor"][0]):
         _, estado, nota, t = g["mejor"]
+        if sim_artista(principal, [a["name"] for a in t["artists"]]) == 0:
+            continue        # Deezer completa los artistas al pedir la pista: si el nuestro no esta, se descarta
         if g["n"] > 1:
             nota = "; ".join(x for x in (nota, f"{g['n']} lanzamientos con este ISRC") if x)
         filas.append([codigo, obra, interprete, isrc, t["name"], ", ".join(a["name"] for a in t["artists"]),
                       _dur(t.get("duration_ms")), (t.get("external_urls") or {}).get("spotify", ""), estado, nota])
-    return filas
+    return filas or [[codigo, obra, interprete, "", "", "", "", "", NO,
+                      "Sin grabaciones de ese artista con ese título en Spotify"]]
 
 
 def buscar_isrc(obras, sp, progreso=None, filas=None, desde=0, guardar=None):
@@ -384,7 +482,8 @@ def buscar_isrc(obras, sp, progreso=None, filas=None, desde=0, guardar=None):
             continue
         if progreso:
             progreso(i, len(obras), tit)
-        filas += buscar_obra(sp, cod, tit, art)     # si falla, esta obra no queda a medias
+        una = getattr(sp, "buscar_obra", None)      # Fuentes (Spotify + Deezer) o un cliente simple
+        filas += una(cod, tit, art) if una else buscar_obra(sp, cod, tit, art)     # si falla, no queda a medias
         if guardar:
             guardar(filas, i)
     return filas

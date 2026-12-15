@@ -137,3 +137,10 @@ Spotify limita cuántas consultas puede hacer una app. Para no llegar al límite
 cada 0,7 segundos (unas 800 obras toman cerca de 15 minutos) y deja de consultar una obra en cuanto encuentra
 una coincidencia exacta. El avance se guarda obra por obra: si Spotify pausa la app o se cierra el programa,
 la búsqueda aparece como *sin terminar* en la lista y **Reanudar la búsqueda** sigue desde la obra en que quedó.
+
+### Dos fuentes: Spotify y Deezer
+
+La búsqueda consulta primero Spotify. Si Spotify no tiene la grabación, o tiene la app en pausa, consulta el
+catálogo público de Deezer (`api.deezer.com`), que no pide credenciales y también publica el ISRC. Las filas
+que vienen de Deezer lo dicen en la nota («Encontrada en Deezer») y su enlace lleva a Deezer.
+Sin credenciales de Spotify el programa busca solo en Deezer.

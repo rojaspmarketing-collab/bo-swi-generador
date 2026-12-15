@@ -275,17 +275,15 @@ def guardar_revision(pedido):
     return {"ok": True}
 
 
-def _credenciales():
+def _fuentes():
+    """Spotify (si hay credenciales) con Deezer de respaldo. Sin credenciales se busca solo en Deezer."""
     cid, secreto = isrc.leer_credenciales()
-    if not cid:
-        raise ValueError("Faltan las credenciales de Spotify. Crea el archivo .env (mira .env.ejemplo) "
-                         "y vuelve a abrir el programa.")
-    return cid, secreto
+    return isrc.Fuentes(isrc.Spotify(cid, secreto) if cid else None, isrc.Deezer())
 
 
 def _lanzar_busqueda(t):
     """Corre (o retoma) la busqueda de t en un hilo. El avance se guarda en disco tras cada obra."""
-    cid, secreto = _credenciales()
+    fuentes = _fuentes()
     obras = [tuple(o) for o in t["obras"]]
     job = uuid.uuid4().hex[:12]
     estado = BUSQUEDAS[job] = {"listo": False, "error": None, "hecho": t["hechas"], "total": len(obras), "obra": ""}
@@ -301,7 +299,9 @@ def _lanzar_busqueda(t):
     def trabajar():
         try:
             t["pausa"] = ""
-            filas = isrc.buscar_isrc(obras, isrc.Spotify(cid, secreto), avance, t["filas"], t["hechas"], guardar)
+            filas = isrc.buscar_isrc(obras, fuentes, avance, t["filas"], t["hechas"], guardar)
+            if fuentes.pausa:           # Spotify corto a mitad de camino y el lote siguio con Deezer
+                t["pausa"] = f"{datetime.fromtimestamp(time.time() + fuentes.pausa.segundos):%Y-%m-%d %H:%M}"
             base = t["base"]
             archivos = OrderedDict([(base + ".xlsx", isrc.generar_excel(filas))])
             for n, datos in archivos.items():
@@ -312,7 +312,8 @@ def _lanzar_busqueda(t):
             TRABAJOS[job] = t
             estado.update(hecho=len(obras), listo=True, carpeta=t["carpeta"], archivo=base + ".xlsx", nombre=t["nombre"],
                           fecha=t["fecha"], columnas=isrc.COLUMNAS, filas=filas, resumen=isrc.resumen(filas),
-                          revision=t["revision"])
+                          revision=t["revision"],
+                          aviso=(str(fuentes.pausa) + " Las obras que faltaban se buscaron solo en Deezer.") if fuentes.pausa else "")
         except isrc.ErrorSpotify as e:
             quedo = f" Quedó en la obra {t['hechas']} de {len(obras)} y el avance está guardado: "
             if isinstance(e, isrc.EsperaSpotify):
@@ -333,7 +334,6 @@ def _lanzar_busqueda(t):
 
 
 def iniciar_isrc(nombre, contenido):
-    _credenciales()
     tabla = leer_archivo(nombre, contenido)
     obras = isrc.obras_de_filas(tabla)
     if not obras:
