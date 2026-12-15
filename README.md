@@ -144,3 +144,11 @@ La búsqueda consulta primero Spotify. Si Spotify no tiene la grabación, o tien
 catálogo público de Deezer (`api.deezer.com`), que no pide credenciales y también publica el ISRC. Las filas
 que vienen de Deezer lo dicen en la nota («Encontrada en Deezer») y su enlace lleva a Deezer.
 Sin credenciales de Spotify el programa busca solo en Deezer.
+
+### Volver a buscar las no encontradas
+
+Cuando Spotify corta a mitad de un lote, las obras restantes se buscan solo en Deezer. El botón
+**Volver a buscar las N no encontradas** (en la lista de búsquedas y con la búsqueda abierta) consulta de nuevo
+solo esas obras y conserva todo lo ya revisado. Si Spotify sigue en pausa, se detiene en la primera consulta,
+dice hasta qué hora esperar y no cambia nada. Si no quedan obras pendientes de Spotify, vuelve a consultar
+todas las no encontradas que tengan intérprete.

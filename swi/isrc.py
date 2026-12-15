@@ -489,6 +489,30 @@ def buscar_isrc(obras, sp, progreso=None, filas=None, desde=0, guardar=None):
     return filas
 
 
+def por_rebuscar(filas):
+    """
+    Indices de las obras 'No encontrada' que vale la pena consultar otra vez: primero las que no llegaron
+    a consultarse en Spotify porque estaba en pausa; si no hay ninguna, todas las no encontradas con interprete.
+    """
+    sin = [i for i, f in enumerate(filas) if f[8] == NO and f[2]]
+    pausa = [i for i in sin if "Spotify estaba en pausa" in (f := filas[i])[9]]
+    return pausa or sin
+
+
+def reemplazar_fila(filas, i, nuevas, revision):
+    """
+    Cambia la fila i (una obra no encontrada) por las filas de la nueva busqueda y corre los indices de la
+    revision, para que lo ya decidido siga apuntando a las mismas grabaciones.
+    """
+    corr = len(nuevas) - 1
+    filas[i:i + 1] = nuevas
+    mover = lambda k: k + corr if k > i else k
+    revision["decision"] = {str(mover(int(k))): v for k, v in (revision.get("decision") or {}).items() if int(k) != i}
+    revision["quitar"] = [mover(int(k)) for k in (revision.get("quitar") or []) if int(k) != i]
+    revision.setdefault("manuales", [])
+    return corr
+
+
 def resumen(filas):
     obras = OrderedDict()
     for f in filas:

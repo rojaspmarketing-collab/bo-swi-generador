@@ -231,6 +231,7 @@ def historial_isrc():
             falta = total and (d.get("hechas") or 0) < total
             lista.append({"id": nombre, "nombre": d["nombre"], "fecha": d["fecha"], "resumen": isrc.resumen(d["filas"]),
                           "incompleta": bool(falta), "hechas": d.get("hechas") or 0, "total": total,
+                          "rebuscables": 0 if falta else len(isrc.por_rebuscar(d["filas"])),
                           "pausa": d.get("pausa", "") if falta else "",
                           "pendientes": _pendientes(d["filas"], d.get("revision") or {}),
                           "manuales": len((d.get("revision") or {}).get("manuales") or []),
@@ -363,6 +364,80 @@ def reanudar_busqueda(pedido):
          "hechas": d.get("hechas") or 0, "pausa": "", "revision": d.get("revision") or dict(REVISION_VACIA),
          "generado": d.get("generado", "")}
     return _lanzar_busqueda(t)
+
+
+def rebuscar_no_encontradas(pedido):
+    """
+    Vuelve a consultar las obras que quedaron 'No encontrada' (sobre todo las que Spotify no dejo consultar),
+    conservando lo ya revisado. Si Spotify sigue en pausa se detiene de inmediato y no cambia nada.
+    """
+    t = TRABAJOS.get(str(pedido.get("job") or ""))
+    nombre = os.path.basename(t["carpeta"]) if t else os.path.basename(str(pedido.get("id") or ""))
+    carpeta = os.path.join(SALIDA, nombre)
+    if not nombre or not os.path.exists(os.path.join(carpeta, ARCHIVO_BUSQUEDA)):
+        raise ValueError("Esa búsqueda ya no está en la carpeta de salida")
+    d = _leer_busqueda(carpeta)
+    if d.get("obras") and (d.get("hechas") or 0) < len(d["obras"]):
+        raise ValueError("Esa búsqueda no terminó. Usa «Reanudar la búsqueda» primero.")
+    t = {"carpeta": carpeta, "archivos": OrderedDict(), "base": d["base"], "nombre": d["nombre"], "fecha": d["fecha"],
+         "filas": d["filas"], "autores": {(c, ti): a for c, ti, a in d["autores"]}, "obras": d.get("obras"),
+         "hechas": d.get("hechas"), "pausa": d.get("pausa", ""), "revision": d.get("revision") or dict(REVISION_VACIA),
+         "generado": d.get("generado", "")}
+    total = len(isrc.por_rebuscar(t["filas"]))
+    if not total:
+        raise ValueError("No hay obras para volver a buscar")
+    fuentes = _fuentes()
+    job = uuid.uuid4().hex[:12]
+    estado = BUSQUEDAS[job] = {"listo": False, "error": None, "hecho": 0, "total": total, "obra": ""}
+
+    def trabajar():
+        hechas = nuevas = 0
+        try:
+            vistos = set()                      # cada obra se consulta una sola vez por pasada
+            while True:
+                pend = [i for i in isrc.por_rebuscar(t["filas"]) if (t["filas"][i][0], t["filas"][i][1]) not in vistos]
+                if not pend or hechas >= total:
+                    break
+                i = pend[0]
+                f = t["filas"][i]
+                vistos.add((f[0], f[1]))
+                estado.update(hecho=hechas, obra=f[1])
+                filas = fuentes.buscar_obra(f[0], f[1], f[2])
+                if fuentes.pausa:               # Spotify sigue bloqueado: seguir solo repetiria lo de Deezer
+                    hasta = datetime.fromtimestamp(time.time() + fuentes.pausa.segundos)
+                    t["pausa"] = f"{hasta:%Y-%m-%d %H:%M}"
+                    guardar_busqueda(t)
+                    estado.update(listo=True, error=f"{fuentes.pausa} Vuelve a intentarlo después de las {hasta:%H:%M}"
+                                  f" del {hasta:%d/%m}. Consulté {hechas} obras y encontré {nuevas}; lo demás quedó igual.")
+                    return
+                if filas[0][8] != isrc.NO:
+                    nuevas += 1
+                isrc.reemplazar_fila(t["filas"], i, filas, t["revision"])
+                hechas += 1
+                if hechas % 5 == 0:
+                    guardar_busqueda(t)
+            t["pausa"] = ""
+            base = t["base"]
+            t["archivos"][base + ".xlsx"] = isrc.generar_excel(t["filas"])
+            with open(os.path.join(carpeta, base + ".xlsx"), "wb") as fh:
+                fh.write(t["archivos"][base + ".xlsx"])
+            guardar_busqueda(t)
+            TRABAJOS[job] = t
+            estado.update(hecho=total, listo=True, carpeta=carpeta, archivo=base + ".xlsx", nombre=t["nombre"],
+                          fecha=t["fecha"], columnas=isrc.COLUMNAS, filas=t["filas"], resumen=isrc.resumen(t["filas"]),
+                          revision=t["revision"],
+                          aviso_ok=f"Volví a buscar {hechas} obras y encontré grabaciones para {nuevas}. "
+                                   "Lo que ya habías revisado se conservó.")
+        except isrc.ErrorSpotify as e:
+            guardar_busqueda(t)
+            estado.update(listo=True, error=f"{e} Consulté {hechas} obras antes del corte; ese avance quedó guardado.")
+        except Exception as e:
+            traceback.print_exc()
+            guardar_busqueda(t)
+            estado.update(listo=True, error="Falló la búsqueda: " + str(e) + ". El avance quedó guardado.")
+
+    threading.Thread(target=trabajar, daemon=True).start()
+    return {"job": job, "total": total, "hecho": 0}
 
 
 def generar_isrc_bo(pedido):
@@ -504,10 +579,10 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(iniciar_isrc(nombre, self._leer_cuerpo()))
                 except ValueError as e:
                     self._json({"error": str(e)}, 400)
-            elif ruta in ("/api/isrc/abrir", "/api/isrc/revision", "/api/isrc/reanudar"):
+            elif ruta in ("/api/isrc/abrir", "/api/isrc/revision", "/api/isrc/reanudar", "/api/isrc/rebuscar"):
                 try:
                     f = {"abrir": abrir_busqueda, "revision": guardar_revision,
-                         "reanudar": reanudar_busqueda}[ruta.rsplit("/", 1)[-1]]
+                         "reanudar": reanudar_busqueda, "rebuscar": rebuscar_no_encontradas}[ruta.rsplit("/", 1)[-1]]
                     self._json(f(json.loads(self._leer_cuerpo() or b"{}")))
                 except ValueError as e:
                     self._json({"error": str(e)}, 400)

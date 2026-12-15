@@ -200,6 +200,27 @@ class TestDeezer(unittest.TestCase):
             isrc.Fuentes(Pausado(CATALOGO), None).buscar_obra("A", "Mala", "Giblack")
 
 
+class TestRebuscar(unittest.TestCase):
+    def test_reemplazar_conserva_las_decisiones(self):
+        filas = [["A", "Uno", "X", "ISRC00000001", "", "", "", "", isrc.REV, ""],
+                 ["B", "Dos", "X", "", "", "", "", "", isrc.NO, "… (Spotify estaba en pausa)"],
+                 ["C", "Tres", "X", "ISRC00000003", "", "", "", "", isrc.REV, ""],
+                 ["D", "Cuatro", "X", "ISRC00000004", "", "", "", "", isrc.OK, ""]]
+        rev = {"decision": {"0": True, "2": False}, "quitar": [3], "manuales": []}
+        self.assertEqual(isrc.por_rebuscar(filas), [1])
+        nuevas = [["B", "Dos", "X", "ISRC0000002A", "", "", "", "", isrc.OK, ""],
+                  ["B", "Dos", "X", "ISRC0000002B", "", "", "", "", isrc.REV, ""]]
+        isrc.reemplazar_fila(filas, 1, nuevas, rev)
+        self.assertEqual([f[3] for f in filas], ["ISRC00000001", "ISRC0000002A", "ISRC0000002B", "ISRC00000003", "ISRC00000004"])
+        self.assertEqual(rev["decision"], {"0": True, "3": False})      # la decision sigue en 'Tres'
+        self.assertEqual(rev["quitar"], [4])                            # y la quitada sigue en 'Cuatro'
+
+    def test_sin_pendientes_de_spotify_rebusca_todas_las_no_encontradas(self):
+        filas = [["A", "Uno", "X", "", "", "", "", "", isrc.NO, "ni en Deezer"],
+                 ["B", "Dos", "", "", "", "", "", "", isrc.NO, "sin intérprete"]]
+        self.assertEqual(isrc.por_rebuscar(filas), [0])                 # la que no tiene interprete no se consulta
+
+
 class TestArchivoBO(unittest.TestCase):
     FILAS = [
         ["DF1", "Mala", "Giblack", "ESA012173678", "Mala", "Giblack", "3:06", "u", isrc.OK, ""],
@@ -353,6 +374,59 @@ class TestServidorPausa(unittest.TestCase):
         finally:
             isrc.leer_credenciales, isrc.Spotify = viejo
             isrc.Deezer = deezer_real
+
+
+class TestServidorRebuscar(unittest.TestCase):
+    def _servidor(self, spotify):
+        import app
+        import tempfile
+        app.SALIDA = tempfile.mkdtemp()
+        self.viejo = (isrc.leer_credenciales, isrc.Spotify, isrc.Deezer)
+        isrc.leer_credenciales = lambda: ("id", "secreto")
+        isrc.Spotify = lambda cid, sec: spotify["cliente"]
+        isrc.Deezer = lambda: DeezerFalso([])
+        self.addCleanup(lambda: setattr(isrc, "leer_credenciales", self.viejo[0]) or
+                        setattr(isrc, "Spotify", self.viejo[1]) or setattr(isrc, "Deezer", self.viejo[2]))
+        return app
+
+    def _esperar(self, app, job):
+        e = app.BUSQUEDAS[job]
+        for _ in range(200):
+            if e["listo"]:
+                return e
+            time.sleep(0.05)
+
+    def test_rebusca_solo_las_que_faltaron_y_conserva_la_revision(self):
+        class Pausado(SpotifyFalso):
+            def buscar(self, q):
+                if "Mala" in q:
+                    raise isrc.EsperaSpotify(3600)
+                return super().buscar(q)
+        sp = {"cliente": Pausado([pista("b1", "Vive La Vida", ["Giblack"], "COAF42391122")])}
+        app = self._servidor(sp)
+        csv = "SONG_CODE,SONG_TITLE,PERFORMER_NAME\r\nDF3,Viva La Vida,Giblack\r\nDF1,Mala,Giblack\r\n"
+        e = self._esperar(app, app.iniciar_isrc("obras.csv", csv.encode("utf-8"))["job"])
+        self.assertIsNone(e["error"])
+        self.assertEqual([f[8] for f in e["filas"]], [isrc.REV, isrc.NO])      # Mala quedo sin consultar en Spotify
+        h = app.historial_isrc()[0]
+        self.assertEqual(h["rebuscables"], 1)
+        app.TRABAJOS.clear()
+        j = app.abrir_busqueda({"id": h["id"]})["job"]
+        app.guardar_revision({"job": j, "revision": {"decision": {"0": True}, "quitar": [], "manuales": []}})
+
+        # Spotify sigue en pausa: no cambia nada y lo dice
+        e = self._esperar(app, app.rebuscar_no_encontradas({"id": h["id"]})["job"])
+        self.assertIn("Vuelve a intentarlo", e["error"])
+        self.assertEqual(app.historial_isrc()[0]["rebuscables"], 1)
+
+        # Spotify ya responde: encuentra la que faltaba y la decision anterior se conserva
+        sp["cliente"] = SpotifyFalso(CATALOGO + [pista("b1", "Vive La Vida", ["Giblack"], "COAF42391122")])
+        e = self._esperar(app, app.rebuscar_no_encontradas({"id": h["id"]})["job"])
+        self.assertIsNone(e["error"])
+        self.assertEqual([(f[0], f[8]) for f in e["filas"]], [("DF3", isrc.REV), ("DF1", isrc.OK), ("DF1", isrc.OK)])
+        self.assertEqual(e["revision"]["decision"], {"0": True})
+        self.assertEqual(app.historial_isrc()[0]["rebuscables"], 0)
+        self.assertIn("encontré grabaciones para 1", e["aviso_ok"])
 
 
 if __name__ == "__main__":

@@ -647,6 +647,7 @@ async function seguirBusqueda(pedir, nombre){     // lanza (o reanuda) una busqu
     } while (!e.listo);
     if (e.error) throw new Error(e.error);
     if (nombre) e.nombre = nombre;
+    if (e.aviso_ok) $("#isrcAviso").innerHTML = `<div class="banner ok"><div><h3>Búsqueda actualizada</h3><p>${esc(e.aviso_ok)}</p></div></div>`;
     if (e.aviso) $("#isrcAviso").innerHTML = `<div class="banner bad"><div><h3>Spotify está en pausa</h3><p>${esc(e.aviso)}</p></div></div>`;
     pintarIsrc(d.job, e, e.revision);
   }catch(err){ $("#isrcAviso").innerHTML = `<div class="banner bad"><div><h3>La búsqueda se detuvo</h3><p>${esc(err.message || "No se pudo buscar")}</p></div></div>`; revisarIsrc(); }
@@ -655,6 +656,10 @@ async function seguirBusqueda(pedir, nombre){     // lanza (o reanuda) una busqu
 function buscarIsrc(f){
   $("#isrcAviso").innerHTML = "";
   return seguirBusqueda(() => fetch("/api/isrc", {method:"POST", body:f, headers:{"X-Filename": encodeURIComponent(f.name)}}), f.name);
+}
+function rebuscar(ref){       // ref = {id} desde la lista, o {job} con la busqueda abierta
+  $("#isrcAviso").innerHTML = "";
+  return seguirBusqueda(() => fetch("/api/isrc/rebuscar", {method:"POST", body:JSON.stringify(ref)}));
 }
 function reanudarBusqueda(id){
   $("#isrcAviso").innerHTML = "";
@@ -681,8 +686,8 @@ async function pintarHistorial(){
                    : x.pendientes ? `<b style="color:var(--warn)">Falta revisar ${x.pendientes}</b>`
                    : x.generado ? `<b style="color:var(--ok)">Archivo para BO generado el ${esc(x.generado)}</b>`
                    : `<b style="color:var(--info)">Revisada, falta generar el archivo para BO</b>`;
-      return `<div class="hist"><div><b>${esc(x.nombre)}</b><br><small style="color:var(--ink-2)">${esc(x.fecha)} · ${r.isrc} ISRC para ${r.obras_ok + r.obras_revisar} de ${r.obras} obras · ${estado}</small></div>
-        <button class="btn${x.incompleta ? " primary" : ""}" onclick="${x.incompleta ? "reanudarBusqueda" : "abrirBusqueda"}('${esc(x.id).replace(/'/g, "\\'")}')">${x.incompleta ? "Reanudar la búsqueda" : x.pendientes ? "Continuar la revisión" : x.generado ? "Abrir" : "Generar el archivo"}</button></div>`; }).join("")}</div>`;
+      return `<div class="hist"><div style="flex:1;min-width:260px"><b>${esc(x.nombre)}</b><br><small style="color:var(--ink-2)">${esc(x.fecha)} · ${r.isrc} ISRC para ${r.obras_ok + r.obras_revisar} de ${r.obras} obras · ${estado}</small></div>
+        <button class="btn${x.incompleta ? " primary" : ""}" onclick="${x.incompleta ? "reanudarBusqueda" : "abrirBusqueda"}('${esc(x.id).replace(/'/g, "\\'")}')">${x.incompleta ? "Reanudar la búsqueda" : x.pendientes ? "Continuar la revisión" : x.generado ? "Abrir" : "Generar el archivo"}</button>${x.rebuscables ? ` <button class="btn" onclick="rebuscar({id:'${esc(x.id).replace(/'/g, "\\'")}'})">Volver a buscar las ${x.rebuscables} no encontradas</button>` : ""}</div>`; }).join("")}</div>`;
 }
 
 async function abrirBusqueda(id){
@@ -768,7 +773,7 @@ function repintarIsrc(){
 
   if (!$("#isrcDesc").dataset.hecho){
     const ya = ISRC.generado.map(n => `<a class="btn" href="/api/descargar/${ISRC.job}/${encodeURIComponent(n)}">Descargar ${esc(n.split(".").pop().toUpperCase())} ya generado</a>`).join(" ");
-    $("#isrcDesc").innerHTML = `<button class="btn primary" onclick="generarIsrcBO()">${ISRC.generado.length ? "Volver a generar" : "Generar"} el archivo de ISRC para BO (.mdb)</button> <a class="btn" href="/api/descargar/${ISRC.job}/${encodeURIComponent(ISRC.archivo)}">Descargar el Excel de revisión</a> <button class="btn" onclick="fetch('/api/abrir/${ISRC.job}',{method:'POST'})">Abrir la carpeta de esta búsqueda</button><div id="isrcBO" style="margin-top:10px;font-size:13.5px;color:var(--ink-2)">${ya ? "Este archivo ya se generó antes: " + ya : ""}</div>`;
+    $("#isrcDesc").innerHTML = `<button class="btn primary" onclick="generarIsrcBO()">${ISRC.generado.length ? "Volver a generar" : "Generar"} el archivo de ISRC para BO (.mdb)</button> <a class="btn" href="/api/descargar/${ISRC.job}/${encodeURIComponent(ISRC.archivo)}">Descargar el Excel de revisión</a> <button class="btn" onclick="fetch('/api/abrir/${ISRC.job}',{method:'POST'})">Abrir la carpeta de esta búsqueda</button>${(() => { const sin = ISRC.filas.filter(f => f[8] === "No encontrada" && f[2]); const pausa = sin.filter(f => (f[9]||"").includes("Spotify estaba en pausa")); const n = (pausa.length || sin.length); return n ? ` <button class="btn" onclick="rebuscar({job: ISRC.job})" title="Conserva lo que ya revisaste y solo consulta las que faltan">Volver a buscar las ${n} no encontradas</button>` : ""; })()}<div id="isrcBO" style="margin-top:10px;font-size:13.5px;color:var(--ink-2)">${ya ? "Este archivo ya se generó antes: " + ya : ""}</div>`;
     $("#isrcDesc").dataset.hecho = "1";
     pasoIsrc(ISRC.generado.length ? 3 : 2);
   }
